@@ -747,6 +747,32 @@ test('open preview tabs follow element and text-group changes after reloading th
   const selectedRole=await group.locator('[data-preview-selected] [data-group-role]').getAttribute('data-group-role');
   expect(selectedRole).toBeTruthy();
   await expect(roleTab.locator(`[data-example-role="${selectedRole}"]`)).toBeVisible();
+
+  const roleMode=roleTab.getByRole('radiogroup',{name:'Seçili ekran görünümü',exact:true});
+  await roleMode.getByText('Satır testleri',{exact:true}).click();
+  await expect(roleTab.getByTestId('near-line-sample')).toBeVisible();
+  await page.getByRole('radiogroup',{name:'Kullanım konumu',exact:true}).getByText('Bileşen / kart',{exact:true}).click();
+  await expect(roleTab.locator('.gx-ant-card').first()).toBeVisible();
+  await expect(roleTab.getByTestId('near-line-sample')).toHaveCount(0);
+
+  await page.getByRole('combobox',{name:'Ürün türü',exact:true}).click();
+  await page.getByRole('option',{name:'SaaS',exact:true}).click();
+  await page.getByRole('radio',{name:'Tablet',exact:true}).click();
+  await page.getByRole('radio',{name:'768 px',exact:true}).click();
+  await page.getByRole('radiogroup',{name:'Önizleme yönü',exact:true}).getByText('Yatay',{exact:true}).click();
+  for(const tab of [roleTab,groupTab]){
+    await expect(tab.getByText('SaaS / Tablet / 1024 × 768 px',{exact:true})).toBeVisible();
+  }
+  await expect(group).toHaveCSS('width','1024px');
+  await page.getByRole('radiogroup',{name:'Önizleme teması',exact:true}).getByText('Koyu',{exact:true}).click();
+  for(const tab of [roleTab,groupTab]){
+    await expect(tab.locator('[data-theme=dark]').first()).toBeVisible();
+  }
+  await page.getByRole('radio',{name:'Ağırlık 800',exact:true}).click();
+  const selectedHeading=group.locator('[data-preview-selected] [data-group-role]');
+  await expect(selectedHeading).toHaveCSS('font-weight','800');
+  const headingRole=await selectedHeading.getAttribute('data-group-role');
+  await expect(roleTab.locator(`[data-example-role="${headingRole}"]`).first()).toHaveCSS('font-weight','800');
 });
 
 for(const [family,width,height] of [['Mobil',320,480],['Tablet',768,1024]] as const){
