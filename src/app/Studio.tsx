@@ -1,7 +1,7 @@
 import { AppShell, Button, useAppShellResize } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { lazy, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Canvas } from '../features/canvas/Canvas';
 import { CommandPalette } from '../features/command/CommandPalette';
 import { useShortcuts } from '../features/command/useShortcuts';
@@ -25,11 +25,13 @@ import { Workflow } from '../features/workflow/Workflow';
 const ExportModal = lazy(() => import('../features/io/ExportModal').then((m) => ({ default: m.ExportModal })));
 const ImportModal = lazy(() => import('../features/io/ImportModal').then((m) => ({ default: m.ImportModal })));
 const StudioTour = lazy(() => import('../features/onboarding/StudioTour').then((m) => ({ default: m.StudioTour })));
+const WorkflowPreviewTab = lazy(() => import('../features/workflow/PreviewTab').then(module => ({default:module.PreviewTab})));
 const FullscreenPreview = lazy(() => import('../features/preview/FullscreenPreview').then((m) => ({ default: m.FullscreenPreview })));
 
 export function Studio() {
   const [search, setSearch] = useStudioSearch();
   const [editorVisited,setEditorVisited]=useState(search.workspace==='free');
+  if (search.preview) return <Suspense fallback={<p>Önizleme yükleniyor…</p>}><WorkflowPreviewTab panel={search.preview}/></Suspense>;
   return search.workspace === 'free' ? <><LegacyStudio /><Button className={classes.returnFlow} onClick={() => setSearch({workspace:'workflow'})}>Karar akışına dön</Button></> : <Workflow entryQuery={editorVisited?'':entryQuery} onOpenEditor={() => {setEditorVisited(true); void setSearch({workspace:'free',device:freeEditorDeviceId(search.device)}); }} />;
 }
 

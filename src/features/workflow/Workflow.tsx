@@ -4,21 +4,21 @@ import { projectWorkflowDecisions, reconcileEditorChanges, snapshotEditorProject
 import { evaluateDecision, synchronizeDecision, lockDecision, undoDecision, redoDecision, decisionChecks } from './engine';
 import { DecisionEnginePanel } from './DecisionEnginePanel';
 import { Accordion, Alert, Badge, Button, FileButton, Group, Modal, Radio, SegmentedControl, Select, Stack, Text, Textarea, useMantineColorScheme } from '@mantine/core';
-import { DeviceMobileIcon, DeviceTabletIcon, LaptopIcon, MonitorIcon, TelevisionIcon, ArrowLeftIcon, ArrowRightIcon, CheckCircleIcon, DownloadSimpleIcon, FloppyDiskIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
-import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { DeviceMobileIcon, DeviceTabletIcon, LaptopIcon, MonitorIcon, TelevisionIcon, ArrowLeftIcon, ArrowRightIcon, CheckCircleIcon, DownloadSimpleIcon, FloppyDiskIcon, MoonIcon, SunIcon, ArrowSquareOutIcon } from '@phosphor-icons/react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { CHOICES, CONTEXTS, DEVICE_GROUP_FORMAT, ROLE, buildExport, contextLabel, importData, isObj, minSizeFor, resolveAt, sizeAt, type PropKey, type RoleOverrides, type Theme } from '../../core';
 import { useStudio } from '../../store/studio';
 import { writeStored } from '../../store/persist';
 import { useStudioSearch } from '../../app/useStudioSearch';
 import { ColorField } from '../inspector/ColorSection';
-import { DeviceStage } from '../canvas/DeviceStage';
 import { downloadText, stamp } from '../io/download';
 import { FLOW_KEY, FLOW_STEPS, FAMILY_LABEL, WORKFLOW_DEVICES, REVIEW_TARGETS, canApproveDecision, decisionStatus, decisionsForStep, emptyFlow, isReviewed, parseFlow, reviewKey, stepDone, stepSettled, type Family, type FlowState } from './model';
 import classes from './Workflow.module.scss';
 import { createDebouncedWriter, prepareWorkflowImport, readWorkflow, writeWorkflow } from './persistence';
 import { approveAndAdvance, readWorkflowLocation, resolveWorkflowLocation, workflowLocation } from './navigation';
-import { canvasVars } from '../canvas/canvasVars';
 import { GroupPreview } from './GroupPreview';
+import { SelectedPreview } from './SelectedPreview';
+import { usePreviewTabs, type PreviewPanel } from './previewSession';
 import { buildDeviceGroupExport } from './deviceGroupExport';
 import { TransferScopeFields } from './TransferScopeFields';
 import { availableTransferScopes, importTransferScope, transferScopes, type TransferScope } from './transferScope';
@@ -28,7 +28,6 @@ import { NumberStepper } from './NumberStepper';
 import { LineHeightChoice } from './LineHeightChoice';
 import { FieldEvidence } from '../recommendations/FieldEvidence';
 import { RecommendationLabel, RecommendationMark } from '../recommendations/Recommendation';
-import { DeviceLineTests } from './DeviceLineTests';
 import { OrientationChoice } from './OrientationChoice';
 import { orientedViewport, supportsOrientation, type Orientation } from './orientation';
 import { WorkflowProgress } from './WorkflowProgress';
@@ -36,7 +35,6 @@ import { runDecisionEvent, refreshEngine, engineCounts, type DecisionScope } fro
 import { PolicyEditor } from './PolicyEditor';
 import { headingRatioCheck, inferPolicy, resolvePolicy, type TypographyPolicy } from './policy';
 
-const Examples = lazy(() => import('./Examples').then((m) => ({default:m.Examples})));
 const cleanNotes = (raw:unknown): Record<string,string> => raw && typeof raw==='object' ? Object.fromEntries(Object.entries(raw).filter(([,v])=>typeof v==='string')) : {};
 function readInitial() {
   try { const raw=localStorage.getItem(FLOW_KEY); const value=raw ? JSON.parse(raw) : null; return {flow:value ? parseFlow(value) : emptyFlow(),notes:cleanNotes(value?.notes),error:''}; }
@@ -119,6 +117,12 @@ export function Workflow({ onOpenEditor, entryQuery }: {onOpenEditor:()=>void;en
   const [zoom,setZoom]=useState<'fit'|'actual'>('actual');
   const [orientation,setOrientation]=useState<Orientation>('portrait');
   const [screenMode,setScreenMode]=useState('content');
+  const [previewError,setPreviewError]=useState(false);
+  const previewSnapshot=useMemo(()=>({
+    decisions:effective, stepKey:step.key, role:id, scheme, orientation, placement, mode:screenMode,
+  }),[effective,step.key,id,scheme,orientation,placement,screenMode]);
+  const openPreview=usePreviewTabs(previewSnapshot);
+  const showPreview=(panel:PreviewPanel)=>setPreviewError(!openPreview(panel));
   const viewport=orientedViewport(step.device,orientation);
   const {colorScheme,toggleColorScheme}=useMantineColorScheme();
   const [notes,setNotes]=useState<Record<string,string>>(initial.notes);
@@ -355,20 +359,19 @@ export function Workflow({ onOpenEditor, entryQuery }: {onOpenEditor:()=>void;en
         </section>
 
         <div className={classes.workbench}>
-          <section className={classes.preview} aria-label="Gerçek kullanım önizlemeleri"><StepLabel number={6}>Kullanım konumu</StepLabel><SegmentedControl fullWidth aria-label="Kullanım konumu" value={placement} onChange={setPlacement} data={[{value:'page',label:'Sayfa'},{value:'card',label:'Bileşen / kart'},{value:'row',label:'Detay satırı'}]}/>
+          <section className={classes.preview} aria-label="Gerçek kullanım önizlemeleri"><StepLabel number={6}>Kullanım konumu</StepLabel><SegmentedControl fullWidth aria-label="Kullanım konumu" value={screenMode==='content' ? placement : ''} onChange={value=>{setPlacement(value);setScreenMode('content');}} data={[{value:'page',label:'Sayfa'},{value:'card',label:'Bileşen / kart'},{value:'row',label:'Detay satırı'}]}/>
           {supportsOrientation(step.device) && <div className={classes.orientationBar}><OrientationChoice value={orientation} onChange={setOrientation}/></div>}
+          {previewError && <Alert color="orange">Yeni sekme açılamadı. Tarayıcının yeni sekmelere izin verdiğini kontrol et.</Alert>}
           <div className={classes.previewPair}>
-            <section aria-label="Ekran 1 · Seçili element">
-              <div className={classes.deviceStage}>
-                <DeviceStage device={step.device} width={viewport.width} height={viewport.height} theme={scheme} zoom={zoom} landscape={viewport.landscape} label={step.family==='tv'?'TV · mantıksal CSS genişliği':undefined}>
-                  <div className={classes.previewScreen} style={canvasVars(scheme)} data-theme={scheme}>
-                    <div className={classes.screenToolbar}><SegmentedControl className={classes.screenMode} fullWidth aria-label="Seçili ekran görünümü" value={screenMode} onChange={setScreenMode} data={[{value:'content',label:'İçerik'},{value:'tests',label:'Satır testleri'}]}/></div>
-                    {screenMode==='content' ? <Suspense fallback={<p>Örnek yükleniyor…</p>}><Examples decisions={effective} ctx={step.ctx} id={id} width={width} scheme={scheme} placement={placement}/></Suspense> : <><DeviceLineTests id={id} r={r} settings={settings} width={width} scheme={scheme} variant="compact"/><DeviceLineTests id={id} r={r} settings={settings} width={width} scheme={scheme} variant="matrix"/></>}
-                  </div>
-                </DeviceStage>
-              </div>
-            </section>
-            <GroupPreview device={step.device} zoom={zoom} decisions={effective} ctx={step.ctx} roles={step.roles} selected={id} width={width} viewportWidth={viewport.width} viewportHeight={viewport.height} landscape={viewport.landscape} scheme={scheme} onSelect={(role)=>setFlow((f)=>({...f,role,cursor:step.key}))}/>
+            <SelectedPreview step={step} decisions={effective} id={id} scheme={scheme} orientation={orientation}
+              placement={placement} mode={screenMode} onModeChange={setScreenMode} zoom={zoom}
+              action={<Button className={classes.previewAction} variant="default" leftSection={<ArrowSquareOutIcon size={16}/>}
+                onClick={()=>showPreview('role')}>Yeni sekmede aç</Button>}/>
+            <GroupPreview device={step.device} zoom={zoom} decisions={effective} ctx={step.ctx} roles={step.roles}
+              selected={id} width={width} viewportWidth={viewport.width} viewportHeight={viewport.height}
+              landscape={viewport.landscape} scheme={scheme} onSelect={(role)=>setFlow((f)=>({...f,role,cursor:step.key}))}
+              action={<Button className={classes.previewAction} variant="default" leftSection={<ArrowSquareOutIcon size={16}/>}
+                onClick={()=>showPreview('group')}>Yeni sekmede aç</Button>}/>
           </div><Group justify="space-between"><span className={classes.muted}>Ant Design · gerçek bileşenler · temsili veriler</span><Button size="xs" color="gray" variant="subtle" onClick={()=>setZoom(zoom==='fit'?'actual':'fit')}>{zoom==='fit'?'%100 göster':'Çerçeveye sığdır'}</Button></Group>
           </section>
           <section className={classes.form} aria-label={`${def.label} karar formu`}><div className={classes.previewBar}>{roleNavigator}</div><div className={classes.formIdentity}><strong className={classes.previewReadout}>{def.label} · {px} / {Math.round(px*r.lh)} px</strong><SegmentedControl aria-label="Önizleme teması" size="sm" value={scheme} data={[{value:'light',label:'Açık'},{value:'dark',label:'Koyu'}]} onChange={(v)=>setScheme(v as Theme)}/><Badge variant="light">{statusLabel(id)}</Badge></div>{currentContrast && !currentContrast.pass && <Alert className={classes.contrastNotice} color="orange" title="Kontrast AA altında">{currentContrast.detail}</Alert>}

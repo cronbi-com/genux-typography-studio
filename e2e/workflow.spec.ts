@@ -659,6 +659,46 @@ test('selected screen defaults to content and contains both line test variants o
   await expect(page.getByTestId('device-line-matrix')).toHaveCount(0);
 });
 
+test('changing the usage placement switches the preview back from line tests to matching content',async({page})=>{
+  await page.goto('/');
+  const first=page.getByRole('region',{name:'Ekran 1 · Seçili element'});
+  const mode=first.getByRole('radiogroup',{name:'Seçili ekran görünümü'});
+  const usage=page.getByRole('radiogroup',{name:'Kullanım konumu'});
+  await mode.getByText('Satır testleri',{exact:true}).click();
+  await expect(first.getByTestId('near-line-sample')).toBeAttached();
+  await usage.getByText('Sayfa',{exact:true}).click();
+  await expect(first.locator('[data-example-role=h1]')).toBeVisible();
+  await mode.getByText('Satır testleri',{exact:true}).click();
+  await usage.getByText('Bileşen / kart',{exact:true}).click();
+  await expect(first.locator('.gx-ant-card').first()).toBeVisible();
+  await expect(first.getByTestId('near-line-sample')).toHaveCount(0);
+  await usage.getByText('Detay satırı',{exact:true}).click();
+  await expect(first.locator('.gx-ant-descriptions')).toBeVisible();
+  await expect(first.locator('.gx-ant-card')).toHaveCount(0);
+});
+
+test('both preview tabs show the current decisions and update without editing the workspace themselves',async({page,context})=>{
+  await page.goto('/?ctx=html&device=l1920&role=h1');
+  await page.getByRole('radiogroup',{name:'Kullanım konumu'}).getByText('Bileşen / kart',{exact:true}).click();
+  const first=page.getByRole('region',{name:'Ekran 1 · Seçili element'});
+  const second=page.getByRole('region',{name:'Ekran 2 · Kümenin tamamı'});
+  const roleTabPromise=context.waitForEvent('page');
+  await first.getByRole('button',{name:'Yeni sekmede aç',exact:true}).click();
+  const roleTab=await roleTabPromise;
+  await expect(roleTab.locator('.gx-ant-card').first()).toBeVisible();
+  const groupTabPromise=context.waitForEvent('page');
+  await second.getByRole('button',{name:'Yeni sekmede aç',exact:true}).click();
+  const groupTab=await groupTabPromise;
+  await expect(groupTab.getByTestId('group-surface').locator('[data-group-role]')).toHaveCount(6);
+  await expect(groupTab.getByRole('button',{name:'H1 düzenle',exact:true})).toHaveCount(0);
+
+  await page.getByLabel('Yazı boyutu',{exact:true}).fill('45');
+  await expect(roleTab.locator('[data-example-role=h1]')).toHaveCSS('font-size','45px');
+  await expect(groupTab.locator('[data-group-role=h1]')).toHaveCSS('font-size','45px');
+  await roleTab.reload();
+  await expect(roleTab.locator('[data-example-role=h1]')).toHaveCSS('font-size','45px');
+});
+
 for(const [family,width,height] of [['Mobil',320,480],['Tablet',768,1024]] as const){
   test(`${family} orientation changes both viewports while retaining the role and original decision profile`,async({page})=>{
     await page.setViewportSize({width:1920,height:1100});await page.goto('/');

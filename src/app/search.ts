@@ -25,6 +25,7 @@ export const VIEWS = ['page', 'lines', 'scale'] as const;
 export type View = (typeof VIEWS)[number];
 
 const raw = z.object({
+  preview: z.catch(z.optional(z.enum(['role', 'group'])), undefined),
   workspace: z.catch(z.enum(['workflow', 'free']), 'workflow'),
   ctx: z.catch(z.enum(CONTEXT_IDS as [ContextId, ...ContextId[]]), 'admin'),
   role: z.catch(z.string().check(z.maxLength(40)), 'h1'),
