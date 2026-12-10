@@ -17,7 +17,7 @@ import classes from './Workflow.module.scss';
 import { createDebouncedWriter, prepareWorkflowImport, readWorkflow, writeWorkflow } from './persistence';
 import { approveAndAdvance, readWorkflowLocation, resolveWorkflowLocation, workflowLocation } from './navigation';
 import { GroupPreview } from './GroupPreview';
-import { SelectedPreview } from './SelectedPreview';
+import { previewPlacements, SelectedPreview } from './SelectedPreview';
 import { usePreviewTabs, type PreviewPanel } from './previewSession';
 import { buildDeviceGroupExport } from './deviceGroupExport';
 import { TransferScopeFields } from './TransferScopeFields';
@@ -359,7 +359,7 @@ export function Workflow({ onOpenEditor, entryQuery }: {onOpenEditor:()=>void;en
         </section>
 
         <div className={classes.workbench}>
-          <section className={classes.preview} aria-label="Gerçek kullanım önizlemeleri"><StepLabel number={6}>Kullanım konumu</StepLabel><SegmentedControl fullWidth aria-label="Kullanım konumu" value={screenMode==='content' ? placement : ''} onChange={value=>{setPlacement(value);setScreenMode('content');}} data={[{value:'page',label:'Sayfa'},{value:'card',label:'Bileşen / kart'},{value:'row',label:'Detay satırı'}]}/>
+          <section className={classes.preview} aria-label="Gerçek kullanım önizlemeleri"><StepLabel number={6}>Kullanım konumu</StepLabel><SegmentedControl fullWidth aria-label="Kullanım konumu" value={screenMode==='content' ? placement : ''} onChange={value=>{setPlacement(value);setScreenMode('content');}} data={previewPlacements}/>
           {supportsOrientation(step.device) && <div className={classes.orientationBar}><OrientationChoice value={orientation} onChange={setOrientation}/></div>}
           {previewError && <Alert color="orange">Yeni sekme açılamadı. Tarayıcının yeni sekmelere izin verdiğini kontrol et.</Alert>}
           <div className={classes.previewPair}>

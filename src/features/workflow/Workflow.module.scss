@@ -224,7 +224,13 @@
 .engineTable p { margin-block:var(--mantine-spacing-xs); }
 
 .previewAction { display:flex; margin-inline-start:auto; }
-.previewTab { min-height:100dvh; padding:var(--mantine-spacing-md); background:var(--gx-bg); color:var(--gx-text); }
+.previewTab { min-height:100dvh; background:var(--gx-bg); color:var(--gx-text); }
 .previewTabHeading h1 { font-size:var(--mantine-font-size-xl); margin:0; }
 .previewTabHeading p { margin-block:var(--mantine-spacing-xs); }
 .previewTab .groupRow { cursor:default; }
+
+.previewTabToolbar { position:sticky; top:0; z-index:2; padding:var(--mantine-spacing-sm) var(--mantine-spacing-md); background:var(--gx-bg); border-bottom:1px solid var(--gx-line); }
+.previewTabOptions { margin-top:var(--mantine-spacing-sm); }
+.previewTabOptions :global(.mantine-SegmentedControl-root) { max-width:100%; }
+.directViewport { overflow-x:auto; }
+.directPreview { margin-inline:auto; background:var(--canvas); }

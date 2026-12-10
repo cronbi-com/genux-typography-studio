@@ -686,10 +686,12 @@ test('both preview tabs show the current decisions and update without editing th
   await first.getByRole('button',{name:'Yeni sekmede aç',exact:true}).click();
   const roleTab=await roleTabPromise;
   await expect(roleTab.locator('.gx-ant-card').first()).toBeVisible();
+  await expect(roleTab.locator('[data-device-sizer]')).toHaveCount(0);
   const groupTabPromise=context.waitForEvent('page');
   await second.getByRole('button',{name:'Yeni sekmede aç',exact:true}).click();
   const groupTab=await groupTabPromise;
   await expect(groupTab.getByTestId('group-surface').locator('[data-group-role]')).toHaveCount(6);
+  await expect(groupTab.locator('[data-device-sizer]')).toHaveCount(0);
   await expect(groupTab.getByRole('button',{name:'H1 düzenle',exact:true})).toHaveCount(0);
 
   await page.getByLabel('Yazı boyutu',{exact:true}).fill('45');
@@ -697,6 +699,19 @@ test('both preview tabs show the current decisions and update without editing th
   await expect(groupTab.locator('[data-group-role=h1]')).toHaveCSS('font-size','45px');
   await roleTab.reload();
   await expect(roleTab.locator('[data-example-role=h1]')).toHaveCSS('font-size','45px');
+  await roleTab.setViewportSize({width:320,height:760});
+  const mode=roleTab.getByRole('radiogroup',{name:'Seçili ekran görünümü'});
+  const usage=roleTab.getByRole('radiogroup',{name:'Kullanım konumu'});
+  await mode.getByText('Satır testleri',{exact:true}).click();
+  await expect(roleTab.getByTestId('near-line-sample')).toBeVisible();
+  await usage.getByText('Detay satırı',{exact:true}).click();
+  await expect(roleTab.locator('.gx-ant-descriptions')).toBeVisible();
+  await expect(page.locator('.gx-ant-card').first()).toBeVisible();
+  expect(await roleTab.evaluate(()=>document.documentElement.scrollWidth)).toBe(320);
+  await expect(roleTab.locator('[data-device-sizer]')).toHaveCount(0);
+  await expect(roleTab.locator('[data-preview-root]')).toHaveCSS('width','1920px');
+  await expect(groupTab.getByTestId('group-surface')).toHaveCSS('width','1920px');
+  await expect(roleTab.getByText('HTML / Bilgisayar / 1920 × 1080 px')).toBeVisible();
 });
 
 for(const [family,width,height] of [['Mobil',320,480],['Tablet',768,1024]] as const){
