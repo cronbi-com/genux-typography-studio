@@ -223,6 +223,7 @@ export function Workflow({ onOpenEditor, entryQuery }: {onOpenEditor:()=>void;en
     try{
       const current=latest.current;
       const imported=prepareWorkflowImport(data,current.decisions,current.flow,current.notes,replace);
+      setSaved('');
       useStudio.getState().replace(imported.decisions);setFlow(imported.flow);setNotes(imported.notes);
       setPendingImport(undefined);setError(imported.report.adjusted.length ? `${imported.report.adjusted.length} kesin kural düzeltmesi uygulandı.`:'');setReadable(true);
       setImportSummary(`JSON içe aktarıldı. ${Object.keys(imported.flow.reviews).length} onay kaydı ve ${Object.keys(imported.notes).length} not çalışma alanında.`);
@@ -268,7 +269,7 @@ export function Workflow({ onOpenEditor, entryQuery }: {onOpenEditor:()=>void;en
       </section><div className={classes.journeyDivider} role="separator"/><section className={classes.journeySecondary} aria-label="Metin kümeleri"><StepLabel number={4}>Metin kümesi</StepLabel><nav aria-label="Metin kümeleri">{FLOW_STEPS.filter((s)=>s.ctx===step.ctx && s.device.id===step.device.id).map((item,i)=><button type="button" key={item.group} className={classes.context} aria-current={item.group===step.group?'step':undefined} onClick={()=>navigate(FLOW_STEPS.findIndex((s)=>s.key===item.key))}><span>{String(i+1).padStart(2,'0')}</span><span>{item.label}</span></button>)}</nav></section></aside>
       <main className={classes.main}>
         {readingImport && <Alert color="blue" role="status">JSON dosyası okunuyor…</Alert>}
-        {importSummary && <Alert color="green" role="status" withCloseButton onClose={()=>setImportSummary('')} closeButtonLabel="İçe aktarma sonucunu kapat">{importSummary}</Alert>}
+        {importSummary && saved && storageWritable && <Alert color="green" role="status" withCloseButton onClose={()=>setImportSummary('')} closeButtonLabel="İçe aktarma sonucunu kapat">{importSummary}</Alert>}
         {pendingImport!==undefined && <Alert title="Karar JSON dosyası · akış seçimi" color="blue"><p>Bu dosyada iş akışı geçmişi yok. Kararları uygulamadan önce mevcut akışın nasıl korunacağını seç.</p><Radio.Group label="İçe aktarmada iş akışı" value={importMode} onChange={setImportMode}><Group><Radio value="preserve" label="Akışı, onayları ve notları koru"/><Radio value="replace" label="Akışı yeni başlangıçla değiştir"/></Group></Radio.Group><p>Korunan onaylar, değişen etkin değerlerle uyuşmazsa yeniden inceleme gerektirir.</p><Group><Button onClick={()=>applyImport(pendingImport,importMode==='replace')}>JSON kararlarını uygula</Button><Button variant="default" onClick={()=>setPendingImport(undefined)}>İçe aktarmayı iptal et</Button></Group></Alert>}
 
         {error && <Alert color="orange" title="Çalışma kaydı">{error}{recoveryAvailable && <Button variant="default" onClick={()=>{try{downloadText(`genux-kurtarma-farki-${stamp()}.json`,localStorage.getItem(JOURNAL_KEY)??'{}');}catch{setError('Kurtarma farkı okunamadı; kayıt korunuyor.');}}}>Kurtarma farkını indir</Button>}{!readable && <Button variant="default" onClick={()=>{setReadable(true);setError('');}}>Yeni akışı kullan; eski dosyamı yedekledim</Button>}</Alert>}

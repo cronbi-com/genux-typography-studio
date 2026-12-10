@@ -60,10 +60,22 @@ test('restores a full workflow JSON backup larger than 64 MiB', async ({page}, t
   await page.goto('/');
   await page.locator('input[type=file]').setInputFiles(file);
   await expect(page.getByRole('status').filter({hasText:'JSON içe aktarıldı.'})).toContainText('1 not');
-  await expect(page.getByLabel('Karar notu', {exact:true})).toHaveValue(note);
-  await expect.poll(async () => (await storedFlow(page))?.notes?.[key]).toBe(note);
   await page.reload();
   await expect(page.getByLabel('Karar notu', {exact:true})).toHaveValue(note);
+  await expect.poll(async () => (await storedFlow(page))?.notes?.[key]).toBe(note);
+});
+
+test('reports a backup import as successful only after it is saved', async ({page}) => {
+  await page.goto('/');
+  await expect(page.getByRole('status').filter({hasText:'Kaydedildi'})).toBeVisible();
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = function () { throw new DOMException('simulated quota', 'QuotaExceededError'); };
+  });
+  await page.locator('input[type=file]').setInputFiles(inputFile({
+    ...plainV2(), workflow:{version:1, reviews:{}},
+  }));
+  await expect(page.getByText('Tarayıcıya kayıt yapılamadı.', {exact:false})).toBeVisible();
+  await expect(page.getByRole('status').filter({hasText:'JSON içe aktarıldı.'})).toHaveCount(0);
 });
 
 test('pagehide flushes a pending note before the 300ms debounce',async({page})=>{
