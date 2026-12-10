@@ -1,10 +1,10 @@
-import { CONTEXTS, DEVICE_GROUP_FORMAT, FONT_STACK, ROLE, resolveAt, sizeAt, type Decisions } from '../../core';
+import { CONTEXTS, DEVICE_GROUP_FORMAT, FONT_STACK, ROLE, resolveAt, sizeAt, type ContextId, type Decisions } from '../../core';
 import { FAMILY_LABEL, FLOW_STEPS, WORKFLOW_DEVICES, decisionStatus, decisionsForStep, reviewKey, type Family, type FlowState } from './model';
 
-export function buildDeviceGroupExport(flow: FlowState, decisions: Decisions, notes: Record<string, string>, family: Family) {
+export function buildDeviceGroupExport(flow: FlowState, decisions: Decisions, notes: Record<string, string>, family: Family, context: ContextId) {
   const devices = WORKFLOW_DEVICES.filter(item => item.family === family);
-  const steps = FLOW_STEPS.filter(step => step.family === family);
-  const contexts = Object.fromEntries(CONTEXTS.map(({id: ctx, name}) => [ctx, {
+  const steps = FLOW_STEPS.filter(step => step.family === family && step.ctx === context);
+  const contexts = Object.fromEntries(CONTEXTS.filter(({id}) => id === context).map(({id: ctx, name}) => [ctx, {
     label: name,
     devices: devices.map(({device}) => {
       const roles = Object.fromEntries(steps.filter(step => step.ctx === ctx && step.device.id === device.id).flatMap(step => {

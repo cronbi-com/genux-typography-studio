@@ -199,7 +199,7 @@ function importContext(dec: Decisions, ctx: ContextId, src: Record<string, unkno
 export function importData(data: unknown, current: Decisions, activeCtx: ContextId) {
   if (!isObj(data)) throw new Error('JSON nesnesi bekleniyordu.');
   if (data.format === DEVICE_GROUP_FORMAT) {
-    throw new Error('Bu dosya bir cihaz grubu çıktısıdır. Karar akışını geri yüklemek için “Tam yedek indir” ile oluşturulan dosyayı kullanın.');
+    throw new Error('Cihaz grubu dosyasını Karar akışı ekranında “JSON içe aktar” ile açın.');
   }
   if (data.format !== undefined && data.format !== FORMAT) throw new Error(`Bilinmeyen biçim: ${String(data.format)}.`);
   const report: ImportReport = { adjusted: [], rejected: [], recognised: 0, notes: [] };

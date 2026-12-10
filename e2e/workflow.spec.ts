@@ -23,6 +23,7 @@ test('collects a decision, resumes immediately after editor switch, and round-tr
   expect(data.workflow.notes['html:mobile:320:h1']).toBe('320 px mobil başlık kararı');
   await page.getByLabel('Yazı boyutu',{exact:true}).fill('39');
   await page.locator('input[type=file]').first().setInputFiles({name:'decisions.json',mimeType:'application/json',buffer:Buffer.from(content)});
+  await page.getByRole('button',{name:'Tam yedeği geri yükle',exact:true}).click();
   await expect(page.getByLabel('Yazı boyutu',{exact:true})).toHaveValue('34 px');
 });
 
@@ -35,9 +36,15 @@ test('downloads only the selected device group, including all of its breakpoints
   await page.getByLabel('Yazı boyutu', {exact:true}).fill('45');
   await note.fill('Laptop 1680 kararı');
 
-  const downloadGroup = async () => {
-    const pending = page.waitForEvent('download');
+  const downloadGroup = async (family?: string) => {
     await page.getByRole('button', {name:'JSON indir', exact:true}).click();
+    const dialog = page.getByRole('dialog', {name:'JSON indir'});
+    if (family) {
+      await dialog.getByLabel('Cihaz grubu', {exact:true}).click();
+      await page.getByRole('option', {name:family, exact:true}).click();
+    }
+    const pending = page.waitForEvent('download');
+    await dialog.getByRole('button', {name:'Seçimi indir', exact:true}).click();
     const file = await pending;
     const stream = await file.createReadStream();
     let content = '';
@@ -45,9 +52,9 @@ test('downloads only the selected device group, including all of its breakpoints
     return {name:file.suggestedFilename(), data:JSON.parse(content), content};
   };
   const laptop = await downloadGroup();
-  expect(laptop.name).toMatch(/^genux-karar-akisi-laptop-.*\.json$/);
+  expect(laptop.name).toMatch(/^genux-karar-akisi-html-laptop-.*\.json$/);
   expect(laptop.data.family).toBe('laptop');
-  expect(Object.keys(laptop.data.contexts)).toEqual(['html','admin','marketing','ecommerce','bi','ai']);
+  expect(Object.keys(laptop.data.contexts)).toEqual(['html']);
   for (const context of Object.values(laptop.data.contexts) as {devices: {widthPx:number}[]}[]) {
     expect(context.devices.map(device => device.widthPx)).toEqual([960,1024,1280,1366,1440,1536,1680]);
   }
@@ -55,11 +62,20 @@ test('downloads only the selected device group, including all of its breakpoints
   expect(widest.roles.h1).toMatchObject({fontSizePx:45, note:'Laptop 1680 kararı', status:'manual'});
   expect(laptop.content).not.toContain('Yalnız mobil notu');
 
-  await page.getByRole('radio', {name:'Televizyon', exact:true}).click();
-  const tv = await downloadGroup();
+  const tv = await downloadGroup('Televizyon');
   expect(tv.data.family).toBe('tv');
   expect(tv.data.contexts.html.devices.map((device: {id:string}) => device.id)).toEqual(['tv1280','tv1920','tv2560','tv3440','tv3840']);
   expect(tv.content).not.toContain('Laptop 1680 kararı');
+
+  await note.fill('Geçici Laptop notu');
+  await page.locator('input[type=file]').setInputFiles({name:laptop.name, mimeType:'application/json', buffer:Buffer.from(laptop.content)});
+  const dialog = page.getByRole('dialog', {name:'JSON içe aktar'});
+  await expect(dialog.getByLabel('Ürün türü', {exact:true})).toHaveValue('HTML');
+  await expect(dialog.getByLabel('Cihaz grubu', {exact:true})).toHaveValue('Laptop');
+  await dialog.getByRole('button', {name:'Seçimi içe aktar', exact:true}).click();
+  await expect(note).toHaveValue('Laptop 1680 kararı');
+  await page.getByRole('radio', {name:'Mobil', exact:true}).click();
+  await expect(note).toHaveValue('Yalnız mobil notu');
 });
 
 test('has mobile navigation, all device subwidths, loaded Ant Design examples and visible keyboard focus',async({page})=>{

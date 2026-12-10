@@ -59,10 +59,38 @@ test('restores a full workflow JSON backup larger than 64 MiB', async ({page}, t
   await writeFile(file, JSON.stringify(backup) + ' '.repeat(65 * 1024 * 1024));
   await page.goto('/');
   await page.locator('input[type=file]').setInputFiles(file);
+  await page.getByRole('button',{name:'Tam yedeği geri yükle',exact:true}).click();
   await expect(page.getByRole('status').filter({hasText:'JSON içe aktarıldı.'})).toContainText('1 not');
   await page.reload();
   await expect(page.getByLabel('Karar notu', {exact:true})).toHaveValue(note);
   await expect.poll(async () => (await storedFlow(page))?.notes?.[key]).toBe(note);
+});
+
+test('selects a product and device group before applying a full backup in place', async ({page}) => {
+  await page.goto('/');
+  const note = page.getByLabel('Karar notu', {exact:true});
+  await note.fill('Korunacak HTML notu');
+  const data = {
+    ...plainV2(),
+    workflow: {
+      version:1, cursor:'html:mobile:320:headings', role:'h1', reviews:{},
+      profiles:{'admin:laptop:960:h1':{size:46, mode:'static', gr:1}},
+      notes:{'html:mobile:320:h1':'Dosyadaki başka not', 'admin:laptop:960:h1':'SaaS laptop notu'},
+    },
+  };
+  await page.locator('input[type=file]').setInputFiles(inputFile(data));
+  const dialog = page.getByRole('dialog', {name:'JSON içe aktar'});
+  await dialog.getByLabel('Ürün türü', {exact:true}).click();
+  await page.getByRole('option', {name:'SaaS', exact:true}).click();
+  await dialog.getByLabel('Cihaz grubu', {exact:true}).click();
+  await page.getByRole('option', {name:'Laptop', exact:true}).click();
+  await dialog.getByRole('button', {name:'Seçimi içe aktar', exact:true}).click();
+  await expect(note).toHaveValue('SaaS laptop notu');
+  await expect(page.getByLabel('Yazı boyutu', {exact:true})).toHaveValue('46 px');
+  await expect(page.getByRole('status').filter({hasText:'SaaS / Laptop kapsamına'})).toBeVisible();
+  await expect.poll(async () => (await storedFlow(page))?.notes).toEqual({
+    'html:mobile:320:h1':'Korunacak HTML notu', 'admin:laptop:960:h1':'SaaS laptop notu',
+  });
 });
 
 test('reports a backup import as successful only after it is saved', async ({page}) => {
@@ -74,6 +102,7 @@ test('reports a backup import as successful only after it is saved', async ({pag
   await page.locator('input[type=file]').setInputFiles(inputFile({
     ...plainV2(), workflow:{version:1, reviews:{}},
   }));
+  await page.getByRole('button',{name:'Tam yedeği geri yükle',exact:true}).click();
   await expect(page.getByText('Tarayıcıya kayıt yapılamadı.', {exact:false})).toBeVisible();
   await expect(page.getByRole('status').filter({hasText:'JSON içe aktarıldı.'})).toHaveCount(0);
 });
