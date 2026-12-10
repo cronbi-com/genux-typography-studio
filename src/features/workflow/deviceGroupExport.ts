@@ -1,8 +1,8 @@
 import { CONTEXTS, DEVICE_GROUP_FORMAT, FONT_STACK, ROLE, resolveAt, sizeAt, type ContextId, type Decisions } from '../../core';
 import { FAMILY_LABEL, FLOW_STEPS, WORKFLOW_DEVICES, decisionStatus, decisionsForStep, reviewKey, type Family, type FlowState } from './model';
 
-export function buildDeviceGroupExport(flow: FlowState, decisions: Decisions, notes: Record<string, string>, family: Family, context: ContextId) {
-  const devices = WORKFLOW_DEVICES.filter(item => item.family === family);
+export function buildDeviceGroupExport(flow: FlowState, decisions: Decisions, notes: Record<string, string>, family: Family, context: ContextId, deviceId: string) {
+  const devices = WORKFLOW_DEVICES.filter(item => item.family === family && item.device.id === deviceId);
   const steps = FLOW_STEPS.filter(step => step.family === family && step.ctx === context);
   const contexts = Object.fromEntries(CONTEXTS.filter(({id}) => id === context).map(({id: ctx, name}) => [ctx, {
     label: name,
@@ -36,7 +36,7 @@ export function buildDeviceGroupExport(flow: FlowState, decisions: Decisions, no
             spaceAfterEm: values.mb,
             status,
             ...(notes[key] !== undefined && {note: notes[key]}),
-            ...(approval && status === 'approved' && {approvedAt: approval.at, approvalReason: approval.reason}),
+            ...(approval && status === 'approved' && {approvedAt: approval.at, approvalReason: approval.reason, review: approval}),
           }] as const;
         });
       }));

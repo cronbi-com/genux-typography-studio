@@ -28,63 +28,51 @@ test('collects a decision, resumes immediately after editor switch, and round-tr
   await expect(page.getByLabel('Yazı boyutu',{exact:true})).toHaveValue('34 px');
 });
 
-test('downloads only the selected device group, including all of its breakpoints', async ({page}) => {
+test('round-trips approvals for the selected product and device in a fresh workspace', async ({page, browser}) => {
   await page.goto('/');
-  const note = page.getByLabel('Karar notu', {exact:true});
-  await note.fill('Yalnız mobil notu');
-  await page.getByRole('radio', {name:'Laptop', exact:true}).click();
-  await page.getByRole('radio', {name:'1680 px', exact:true}).click();
-  await page.getByLabel('Yazı boyutu', {exact:true}).fill('45');
-  await note.fill('Laptop 1680 kararı');
+  await page.getByRole('combobox', {name:'Ürün türü', exact:true}).click();
+  await page.getByRole('option', {name:'SaaS', exact:true}).click();
+  await page.getByRole('radio', {name:'360 px', exact:true}).click();
+  await page.getByLabel('Yazı boyutu', {exact:true}).fill('36');
+  await page.getByLabel('Karar notu', {exact:true}).fill('SaaS mobil başlığı');
+  await page.getByRole('button', {name:'Kararı kaydet ve devam et'}).click();
+  await page.getByRole('button', {name:'JSON indir', exact:true}).click();
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', {name:'Seçimi indir'}).click();
+  const file = await pending;
+  expect(file.suggestedFilename()).toMatch(/admin-mobile-m360/);
+  const stream = await file.createReadStream();
+  const chunks = [];
+  for await (const chunk of stream!) chunks.push(chunk);
+  const buffer = Buffer.concat(chunks);
+  const data = JSON.parse(buffer.toString());
+  expect(Object.keys(data.contexts)).toEqual(['admin']);
+  expect(data.contexts.admin.devices).toHaveLength(1);
+  const [device] = data.contexts.admin.devices;
+  expect(device.id).toBe('m360');
+  expect(device.roles.h1).toMatchObject({status:'approved', fontSizePx:36, note:'SaaS mobil başlığı'});
 
-  const downloadGroup = async (family?: string) => {
-    await page.getByRole('button', {name:'JSON indir', exact:true}).click();
-    const dialog = page.getByRole('dialog', {name:'JSON indir'});
-    if (family) {
-      await dialog.getByLabel('Cihaz grubu', {exact:true}).click();
-      await page.getByRole('option', {name:family, exact:true}).click();
-    }
-    const pending = page.waitForEvent('download');
-    await dialog.getByRole('button', {name:'Seçimi indir', exact:true}).click();
-    const file = await pending;
-    const stream = await file.createReadStream();
-    let content = '';
-    for await (const chunk of stream!) content += chunk.toString();
-    return {name:file.suggestedFilename(), data:JSON.parse(content), content};
-  };
-  const laptop = await downloadGroup();
-  expect(laptop.name).toMatch(/^genux-karar-akisi-html-laptop-.*\.json$/);
-  expect(laptop.data.family).toBe('laptop');
-  expect(Object.keys(laptop.data.contexts)).toEqual(['html']);
-  for (const context of Object.values(laptop.data.contexts) as {devices: {widthPx:number}[]}[]) {
-    expect(context.devices.map(device => device.widthPx)).toEqual([960,1024,1280,1366,1440,1536,1680]);
-  }
-  const widest = laptop.data.contexts.html.devices.find((device: {widthPx:number}) => device.widthPx === 1680);
-  expect(widest.roles.h1).toMatchObject({fontSizePx:45, note:'Laptop 1680 kararı', status:'manual'});
-  expect(laptop.content).not.toContain('Yalnız mobil notu');
-
-  const tv = await downloadGroup('Televizyon');
-  expect(tv.data.family).toBe('tv');
-  expect(tv.data.contexts.html.devices.map((device: {id:string}) => device.id)).toEqual(['tv1280','tv1920','tv2560','tv3440','tv3840']);
-  expect(tv.content).not.toContain('Laptop 1680 kararı');
-
-  await note.fill('Geçici Laptop notu');
-  await page.getByRole('button',{name:'JSON içe aktar',exact:true}).click();
-  const dialog = page.getByRole('dialog', {name:'JSON içe aktar'});
-  await dialog.getByLabel('Cihaz grubu',{exact:true}).click();
-  await page.getByRole('option',{name:'Mobil',exact:true}).click();
-  await dialog.locator('input[type=file]').setInputFiles({name:laptop.name, mimeType:'application/json', buffer:Buffer.from(laptop.content)});
-  await expect(dialog.getByText('Dosyada bu seçim yok.',{exact:false})).toBeVisible();
-  await expect(dialog.getByLabel('Cihaz grubu',{exact:true})).toHaveValue('Mobil');
-  await expect(dialog.getByRole('button',{name:'Seçimi içe aktar',exact:true})).toBeDisabled();
-  await dialog.getByLabel('Cihaz grubu',{exact:true}).click();
-  await page.getByRole('option',{name:'Laptop',exact:true}).click();
-  await expect(dialog.getByLabel('Ürün türü', {exact:true})).toHaveValue('HTML');
-  await expect(dialog.getByLabel('Cihaz grubu', {exact:true})).toHaveValue('Laptop');
-  await dialog.getByRole('button', {name:'Seçimi içe aktar', exact:true}).click();
-  await expect(note).toHaveValue('Laptop 1680 kararı');
-  await page.getByRole('radio', {name:'Mobil', exact:true}).click();
-  await expect(note).toHaveValue('Yalnız mobil notu');
+  const target = await browser.newPage();
+  try {
+    await target.goto('/');
+    const importFile = async () => {
+      await target.getByRole('button', {name:'JSON içe aktar', exact:true}).click();
+      await target.locator('input[type=file]').first().setInputFiles({name:file.suggestedFilename(), mimeType:'application/json', buffer});
+    };
+    await importFile();
+    await expect(target.getByRole('button', {name:'Seçimi içe aktar', exact:true})).toBeDisabled();
+    await target.getByRole('button', {name:'İçe aktarmayı iptal et'}).click();
+    await target.getByRole('combobox', {name:'Ürün türü', exact:true}).click();
+    await target.getByRole('option', {name:'SaaS', exact:true}).click();
+    await target.getByRole('radio', {name:'360 px', exact:true}).click();
+    await importFile();
+    await target.getByRole('button', {name:'Seçimi içe aktar', exact:true}).click();
+    await expect(target.getByRole('button', {name:'H1', exact:true})).toHaveAttribute('title', 'H1 · Onaylandı');
+    await expect(target.locator('summary').filter({hasText:'İnsan onayı'})).toBeVisible();
+    await target.reload();
+    await expect(target.getByLabel('Karar notu', {exact:true})).toHaveValue('SaaS mobil başlığı');
+    await expect(target.getByRole('button', {name:'H1', exact:true})).toHaveAttribute('title', 'H1 · Onaylandı');
+  } finally { await target.close(); }
 });
 
 test('has mobile navigation, all device subwidths, loaded Ant Design examples and visible keyboard focus',async({page})=>{

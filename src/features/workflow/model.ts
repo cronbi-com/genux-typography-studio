@@ -29,6 +29,7 @@ export interface FlowState {
     role: string;
     reviews: Record<string, Review>;
     profiles?: Record<string, RoleOverrides>;
+    deviceImports?: Record<string, {status: 'draft' | 'auto' | 'manual' | 'stale'; inheritedProfile?: RoleOverrides; reviewAt?: string}>;
     policies?: PolicyOverrides;
     engine?: EngineState;
     editorBaseline?: Record<string, ReturnType<typeof resolveAt>>;
@@ -70,22 +71,24 @@ export const FLOW_STEPS = makeSteps();
 export const reviewKey = (s: FlowStep, role: string) => `${s.ctx}:${s.family}:${s.device.w}:${role}`;
 export const REVIEW_TARGETS = new Map(FLOW_STEPS.flatMap(s => s.roles.map(role => [reviewKey(s, role), { step: s, role }] as const)));
 const profileCache = new WeakMap<FlowState, WeakMap<Decisions, Map<string, Decisions>>>();
-export function decisionsForStep(f: FlowState, d: Decisions, s: FlowStep): Decisions {
+export function decisionsForStep(f: FlowState, d: Decisions, s: FlowStep, inherited = false): Decisions {
     let byDecisions = profileCache.get(f);
     if (!byDecisions)
         profileCache.set(f, (byDecisions = new WeakMap()));
     let cache = byDecisions.get(d);
     if (!cache)
         byDecisions.set(d, (cache = new Map()));
-    const key = `${s.ctx}:${s.family}:${s.device.w}`;
+    const key = `${s.ctx}:${s.family}:${s.device.w}:${inherited}`;
     const cached = cache.get(key);
     if (cached)
         return cached;
     let out = d;
     if (s.ctx !== 'html')
-        out = decisionsForStep(f, d, { ...s, ctx: 'html' });
+        out = decisionsForStep(f, d, { ...s, ctx: 'html' }, !!f.deviceImports);
     for (const role of rolesOf(s.ctx)) {
-        const patch = f.profiles?.[reviewKey(s, role.id)];
+        const roleKey = reviewKey(s, role.id);
+        const imported = f.deviceImports?.[roleKey];
+        const patch = inherited && imported ? imported.inheritedProfile : f.profiles?.[roleKey];
         if (patch) {
             const checked = enforceRole(role.id, { ...resolveAt(out, s.ctx, role.id, s.device.w), ...patch });
             const clean = Object.fromEntries(Object.keys(patch).filter((k) => PROPS.includes(k as keyof RoleOverrides)).map((k) => [k, checked[k as keyof RoleOverrides]]));
@@ -169,6 +172,8 @@ export function decisionStatus(f: FlowState, d: Decisions, s: FlowStep, id: stri
         });
         return valid ? 'auto' : 'stale';
     }
+    if (!entry && f.deviceImports?.[key])
+        return f.deviceImports[key].status;
     if (!entry && f.profiles?.[key])
         return 'manual';
     return 'draft';
@@ -250,9 +255,19 @@ export function parseFlow(raw: unknown): FlowState {
             };
         }
     }
+    const deviceImports: NonNullable<FlowState['deviceImports']> = {};
+    for (const [key, record] of Object.entries(x.deviceImports ?? {})) {
+        const target = REVIEW_TARGETS.get(key);
+        if (!target || !record || !['draft','auto','manual','stale'].includes(record.status)) continue;
+        const profile = record.inheritedProfile;
+        const inheritedProfile = profile && enforceRole(target.role, profile);
+        deviceImports[key] = {status:record.status, ...(typeof record.reviewAt === 'string' && {reviewAt:record.reviewAt}), ...(profile && inheritedProfile && {
+            inheritedProfile:Object.fromEntries(PROPS.filter(prop => Object.hasOwn(profile, prop)).map(prop => [prop, inheritedProfile[prop]]))
+        })};
+    }
     const step = FLOW_STEPS.find((s) => s.key === x.cursor) ?? FLOW_STEPS[0];
     return {
-        version: 1, policies: parsePolicies(x.policies), cursor: step.key, role: step.roles.includes(x.role ?? '') ? x.role! : step.roles[0], reviews, editorBaseline: x.editorBaseline && typeof x.editorBaseline === 'object' && !Array.isArray(x.editorBaseline) ? Object.fromEntries(Object.entries(x.editorBaseline).filter(([key, value]) => allowed.has(key) && value && typeof value === 'object' && !Array.isArray(value)).map(([key, value]) => [key, enforceRole(REVIEW_TARGETS.get(key)!.role, value)])) : undefined, engine: parseEngine(x.engine, allowed), profiles: x.profiles && typeof x.profiles === 'object' && !Array.isArray(x.profiles) ? Object.fromEntries(Object.entries(x.profiles).filter(([k, v]) => allowed.has(k) && v && typeof v === 'object' && !Array.isArray(v)).map(([key, value]) => {
+        version: 1, ...(Object.keys(deviceImports).length && {deviceImports}), policies: parsePolicies(x.policies), cursor: step.key, role: step.roles.includes(x.role ?? '') ? x.role! : step.roles[0], reviews, editorBaseline: x.editorBaseline && typeof x.editorBaseline === 'object' && !Array.isArray(x.editorBaseline) ? Object.fromEntries(Object.entries(x.editorBaseline).filter(([key, value]) => allowed.has(key) && value && typeof value === 'object' && !Array.isArray(value)).map(([key, value]) => [key, enforceRole(REVIEW_TARGETS.get(key)!.role, value)])) : undefined, engine: parseEngine(x.engine, allowed), profiles: x.profiles && typeof x.profiles === 'object' && !Array.isArray(x.profiles) ? Object.fromEntries(Object.entries(x.profiles).filter(([k, v]) => allowed.has(k) && v && typeof v === 'object' && !Array.isArray(v)).map(([key, value]) => {
             const clean = enforceRole(REVIEW_TARGETS.get(key)!.role, value);
             return [key, Object.fromEntries(PROPS.filter(prop => Object.hasOwn(value, prop)).map(prop => [prop, clean[prop]]))];
         })) : {}

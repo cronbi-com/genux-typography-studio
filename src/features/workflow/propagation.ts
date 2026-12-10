@@ -98,7 +98,7 @@ export function runDecisionEvent(f: FlowState, d: Decisions, event: EngineEvent)
 }
 export function engineCounts(f: FlowState, d?: Decisions) {
     let auto = 0, pending = 0;
-    for (const key of new Set([...Object.keys(f.engine?.entries ?? {}), ...Object.keys(f.reviews)])) {
+    for (const key of new Set([...Object.keys(f.engine?.entries ?? {}), ...Object.keys(f.deviceImports ?? {}), ...Object.keys(f.reviews)])) {
         const target = REVIEW_TARGETS.get(key);
         if (!target)
             continue;

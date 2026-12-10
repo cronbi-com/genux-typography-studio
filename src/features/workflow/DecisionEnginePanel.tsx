@@ -14,6 +14,7 @@ interface Props {
  entry?:EngineEntry;
  prediction:Prediction;
  checks:DecisionCheck[];
+ importedStatus?: 'draft'|'auto'|'manual'|'stale';
  reviewed:boolean;
  hasReview:boolean;
  onRecalculate:()=>void;
@@ -25,12 +26,12 @@ interface Props {
  width?:number;
  onForecastToggle?:(open:boolean)=>void;
 }
-export function DecisionEnginePanel({forecast,entry,prediction,checks,reviewed,hasReview,onRecalculate,onUndo,onRedo,measured,values,id,width,onForecastToggle}:Props){
- const state=entry?.state,sources=entry?.sources??prediction.sources;
+export function DecisionEnginePanel({forecast,entry,prediction,checks,importedStatus,reviewed,hasReview,onRecalculate,onUndo,onRedo,measured,values,id,width,onForecastToggle}:Props){
+ const state=entry?.state??importedStatus,sources=entry?.sources??prediction.sources;
  const undoable=!!entry && (!hasReview || entry.event==='recalculate') && (!!entry.past?.length || !!entry.undo);
  const redoable=!!entry?.future?.length && !hasReview;
  return <details className={classes.enginePanel} open>
-  <summary>Karar motoru · {state==='manual'?'Elle düzenlendi':state==='undone'?'Geri alındı':reviewed?'İnsan onayı':state==='auto'?'Motor kararı':state==='conflict'||state==='stale'?'İnceleme bekliyor':LABELS[entry?.evidence??prediction.evidence]}</summary>
+  <summary>Karar motoru · {reviewed?'İnsan onayı':state==='manual'?'Elle düzenlendi':state==='undone'?'Geri alındı':state==='auto'?'Motor kararı':state==='conflict'||state==='stale'?'İnceleme bekliyor':LABELS[entry?.evidence??prediction.evidence]}</summary>
   <p>Motor kararları insan onayından ayrıdır. Yalnız geçerli insan onayları öğrenme kaynağıdır.</p>
   <p>{LABELS[prediction.evidence]}: {prediction.values.size} px · {prediction.values.w} · satır {prediction.values.lh}</p>
   {!!sources.length && <p>Kaynak: {sources.map(source=>source.label).join(' · ')}</p>}

@@ -29,7 +29,7 @@ export interface JournalWorkspace {
     commit?: string;
 }
 type Change = {
-    area: 'profiles' | 'reviews' | 'entries' | 'notes' | 'policies';
+    area: 'deviceImports' | 'profiles' | 'reviews' | 'entries' | 'notes' | 'policies';
     key: string;
     before: string;
     after: unknown;
@@ -56,9 +56,9 @@ export function makeJournal(before: JournalWorkspace, after: JournalWorkspace, i
     const changes: Change[] = [];
     for (const key of new Set([...Object.keys(before.flow.profiles ?? {}), ...Object.keys(after.flow.profiles ?? {}), ...Object.keys(after.flow.reviews)])) {
         const state = after.flow.engine?.entries[key]?.state;
-        if (!['manual', 'undone'].includes(state ?? '') && before.flow.reviews[key] === after.flow.reviews[key])
+        if (!['manual', 'undone'].includes(state ?? '') && before.flow.reviews[key] === after.flow.reviews[key] && before.flow.deviceImports?.[key] === after.flow.deviceImports?.[key])
             continue;
-        for (const area of ['profiles', 'reviews', 'entries'] as const) {
+        for (const area of ['profiles', 'reviews', 'entries', 'deviceImports'] as const) {
             const a = area === 'entries' ? before.flow.engine?.entries : before.flow[area], b = area === 'entries' ? after.flow.engine?.entries : after.flow[area];
             if (encoded(a?.[key]) !== encoded(b?.[key]))
                 changes.push({
@@ -93,8 +93,9 @@ export function restoreJournal(current: JournalWorkspace, raw: unknown): {
     if (j.version !== 1 || !Array.isArray(j.changes) || j.changes.length > 1024)
         throw new Error('Kurtarma kaydı sınırı aşıldı.');
     const profiles = { ...current.flow.profiles }, reviews = { ...current.flow.reviews }, entries = { ...current.flow.engine?.entries }, notes = { ...current.notes }, policies = { ...current.flow.policies };
+    const deviceImports = {...current.flow.deviceImports};
     const maps = {
-        profiles, reviews, entries, notes, policies
+        profiles, reviews, entries, notes, policies, deviceImports
     } as Record<string, Record<string, unknown>>;
     if (j.ancestors && (!Array.isArray(j.ancestors) || j.ancestors.length > 16 || j.ancestors.some(id => typeof id !== 'string' || id.length > 128)))
         throw new Error('Kurtarma kökeni geçersiz.');
@@ -124,7 +125,7 @@ export function restoreJournal(current: JournalWorkspace, raw: unknown): {
         keys.add(c.key);
     }
     const flow = parseFlow({
-        ...current.flow, profiles, reviews, engine: { version: 1, entries }, policies, cursor: j.cursor, role: j.role
+        ...current.flow, profiles, reviews, deviceImports, engine: { version: 1, entries }, policies, cursor: j.cursor, role: j.role
     });
     return {
         workspace: {

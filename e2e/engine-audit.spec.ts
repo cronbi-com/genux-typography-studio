@@ -86,12 +86,12 @@ test('selects a product and device group before applying a full backup in place'
   await page.getByRole('button',{name:'JSON içe aktar',exact:true}).click();
   const dialog = page.getByRole('dialog', {name:'JSON içe aktar'});
   await expect(dialog.getByRole('button',{name:'Seçimi içe aktar',exact:true})).toBeDisabled();
+  await dialog.getByRole('button',{name:'JSON dosyası seç',exact:true}).click();
+  await (await filePicker).setFiles(inputFile(data));
   await dialog.getByLabel('Ürün türü', {exact:true}).click();
   await page.getByRole('option', {name:'SaaS', exact:true}).click();
   await dialog.getByLabel('Cihaz grubu', {exact:true}).click();
   await page.getByRole('option', {name:'Laptop', exact:true}).click();
-  await dialog.getByRole('button',{name:'JSON dosyası seç',exact:true}).click();
-  await (await filePicker).setFiles(inputFile(data));
   await dialog.getByRole('button', {name:'Seçimi içe aktar', exact:true}).click();
   await expect(note).toHaveValue('SaaS laptop notu');
   await expect(page.getByLabel('Yazı boyutu', {exact:true})).toHaveValue('46 px');

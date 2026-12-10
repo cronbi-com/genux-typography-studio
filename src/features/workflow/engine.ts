@@ -116,7 +116,9 @@ function sources(f: FlowState, d: Decisions, target: FlowStep, id: string, forPo
     if (!roles.includes(id))
         roles.push(id);
     const candidates = roles.flatMap(role => [...(index.get(`${target.ctx}:${role}`) ?? []), ...(target.ctx !== 'html' && ROLE[role].el ? index.get(`html:${role}`) ?? [] : [])]);
-    return candidates.filter(item => item.step.device.w <= target.device.w && rank[item.step.family] <= rank[target.family] && item.key !== reviewKey(target, id) && (!forPolicy || item.step.device.w < target.device.w || rank[item.step.family] < rank[target.family] || target.roles.indexOf(item.role) < target.roles.indexOf(id)));
+    const eligible = candidates.filter(item => f.deviceImports?.[item.key]?.reviewAt !== f.reviews[item.key].at ||
+        (item.step.ctx === target.ctx && item.step.device.id === target.device.id));
+    return eligible.filter(item => item.step.device.w <= target.device.w && rank[item.step.family] <= rank[target.family] && item.key !== reviewKey(target, id) && (!forPolicy || item.step.device.w < target.device.w || rank[item.step.family] < rank[target.family] || target.roles.indexOf(item.role) < target.roles.indexOf(id)));
 }
 const RULES: Rule[] = [
     {
