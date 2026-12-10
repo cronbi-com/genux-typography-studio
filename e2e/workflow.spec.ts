@@ -22,6 +22,7 @@ test('collects a decision, resumes immediately after editor switch, and round-tr
   expect(data.workflow.engine.version).toBe(1);
   expect(data.workflow.notes['html:mobile:320:h1']).toBe('320 px mobil başlık kararı');
   await page.getByLabel('Yazı boyutu',{exact:true}).fill('39');
+  await page.getByRole('button',{name:'JSON içe aktar',exact:true}).click();
   await page.locator('input[type=file]').first().setInputFiles({name:'decisions.json',mimeType:'application/json',buffer:Buffer.from(content)});
   await page.getByRole('button',{name:'Tam yedeği geri yükle',exact:true}).click();
   await expect(page.getByLabel('Yazı boyutu',{exact:true})).toHaveValue('34 px');
@@ -68,8 +69,16 @@ test('downloads only the selected device group, including all of its breakpoints
   expect(tv.content).not.toContain('Laptop 1680 kararı');
 
   await note.fill('Geçici Laptop notu');
-  await page.locator('input[type=file]').setInputFiles({name:laptop.name, mimeType:'application/json', buffer:Buffer.from(laptop.content)});
+  await page.getByRole('button',{name:'JSON içe aktar',exact:true}).click();
   const dialog = page.getByRole('dialog', {name:'JSON içe aktar'});
+  await dialog.getByLabel('Cihaz grubu',{exact:true}).click();
+  await page.getByRole('option',{name:'Mobil',exact:true}).click();
+  await dialog.locator('input[type=file]').setInputFiles({name:laptop.name, mimeType:'application/json', buffer:Buffer.from(laptop.content)});
+  await expect(dialog.getByText('Dosyada bu seçim yok.',{exact:false})).toBeVisible();
+  await expect(dialog.getByLabel('Cihaz grubu',{exact:true})).toHaveValue('Mobil');
+  await expect(dialog.getByRole('button',{name:'Seçimi içe aktar',exact:true})).toBeDisabled();
+  await dialog.getByLabel('Cihaz grubu',{exact:true}).click();
+  await page.getByRole('option',{name:'Laptop',exact:true}).click();
   await expect(dialog.getByLabel('Ürün türü', {exact:true})).toHaveValue('HTML');
   await expect(dialog.getByLabel('Cihaz grubu', {exact:true})).toHaveValue('Laptop');
   await dialog.getByRole('button', {name:'Seçimi içe aktar', exact:true}).click();

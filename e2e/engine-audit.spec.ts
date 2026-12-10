@@ -34,14 +34,17 @@ test('plain v2 import waits for a choice and preserves notes by default; replace
   await page.goto('/?ctx=html&device=m320&role=h1');
   const note=page.getByLabel('Karar notu',{exact:true});
   await note.fill('Korunacak akış notu');
+  await page.getByRole('button',{name:'JSON içe aktar',exact:true}).click();
   await page.locator('input[type=file]').setInputFiles(inputFile(plainV2()));
   await expect(page.getByRole('radio',{name:'Akışı, onayları ve notları koru',exact:true})).toBeChecked();
   await expect(note).toHaveValue('Korunacak akış notu');
   await page.getByRole('button',{name:'İçe aktarmayı iptal et',exact:true}).click();
   await expect(note).toHaveValue('Korunacak akış notu');
+  await page.getByRole('button',{name:'JSON içe aktar',exact:true}).click();
   await page.locator('input[type=file]').setInputFiles(inputFile(plainV2()));
   await page.getByRole('button',{name:'JSON kararlarını uygula',exact:true}).click();
   await expect(note).toHaveValue('Korunacak akış notu');
+  await page.getByRole('button',{name:'JSON içe aktar',exact:true}).click();
   await page.locator('input[type=file]').setInputFiles(inputFile(plainV2()));
   await page.getByRole('radio',{name:'Akışı yeni başlangıçla değiştir',exact:true}).check();
   await page.getByRole('button',{name:'JSON kararlarını uygula',exact:true}).click();
@@ -58,6 +61,7 @@ test('restores a full workflow JSON backup larger than 64 MiB', async ({page}, t
   };
   await writeFile(file, JSON.stringify(backup) + ' '.repeat(65 * 1024 * 1024));
   await page.goto('/');
+  await page.getByRole('button',{name:'JSON içe aktar',exact:true}).click();
   await page.locator('input[type=file]').setInputFiles(file);
   await page.getByRole('button',{name:'Tam yedeği geri yükle',exact:true}).click();
   await expect(page.getByRole('status').filter({hasText:'JSON içe aktarıldı.'})).toContainText('1 not');
@@ -78,12 +82,16 @@ test('selects a product and device group before applying a full backup in place'
       notes:{'html:mobile:320:h1':'Dosyadaki başka not', 'admin:laptop:960:h1':'SaaS laptop notu'},
     },
   };
-  await page.locator('input[type=file]').setInputFiles(inputFile(data));
+  const filePicker = page.waitForEvent('filechooser');
+  await page.getByRole('button',{name:'JSON içe aktar',exact:true}).click();
   const dialog = page.getByRole('dialog', {name:'JSON içe aktar'});
+  await expect(dialog.getByRole('button',{name:'Seçimi içe aktar',exact:true})).toBeDisabled();
   await dialog.getByLabel('Ürün türü', {exact:true}).click();
   await page.getByRole('option', {name:'SaaS', exact:true}).click();
   await dialog.getByLabel('Cihaz grubu', {exact:true}).click();
   await page.getByRole('option', {name:'Laptop', exact:true}).click();
+  await dialog.getByRole('button',{name:'JSON dosyası seç',exact:true}).click();
+  await (await filePicker).setFiles(inputFile(data));
   await dialog.getByRole('button', {name:'Seçimi içe aktar', exact:true}).click();
   await expect(note).toHaveValue('SaaS laptop notu');
   await expect(page.getByLabel('Yazı boyutu', {exact:true})).toHaveValue('46 px');
@@ -99,6 +107,7 @@ test('reports a backup import as successful only after it is saved', async ({pag
   await page.evaluate(() => {
     IDBObjectStore.prototype.put = function () { throw new DOMException('simulated quota', 'QuotaExceededError'); };
   });
+  await page.getByRole('button',{name:'JSON içe aktar',exact:true}).click();
   await page.locator('input[type=file]').setInputFiles(inputFile({
     ...plainV2(), workflow:{version:1, reviews:{}},
   }));

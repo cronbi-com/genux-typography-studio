@@ -53,8 +53,8 @@ export function createDebouncedWriter<T>(write: (value:T)=>Promise<void>, onErro
 }
 
 /** Prepare all stores before applying an import; plain v2 preserves the ledger by default. */
-export function prepareWorkflowImport(data:unknown, decisions:Decisions, flow:FlowState, notes:Record<string,string>, replace=false) {
-  const imported=importData(data,decisions,workflowLocation(flow).ctx);
+export function prepareWorkflowImport(data:unknown, decisions:Decisions, flow:FlowState, notes:Record<string,string>, replace=false, activeContext=workflowLocation(flow).ctx) {
+  const imported=importData(data,decisions,activeContext);
   const envelope=data as {workflow?:unknown};
   const hasWorkflow=envelope.workflow!==undefined;
   let nextFlow=hasWorkflow?parseFlow(envelope.workflow):replace?emptyFlow():flow;

@@ -3,7 +3,7 @@ import { useRouter, useRouterState } from '@tanstack/react-router';
 import { projectWorkflowDecisions, reconcileEditorChanges, snapshotEditorProjection } from './projection';
 import { evaluateDecision, synchronizeDecision, lockDecision, undoDecision, redoDecision, decisionChecks } from './engine';
 import { DecisionEnginePanel } from './DecisionEnginePanel';
-import { Accordion, Alert, Badge, Button, FileButton, Group, Modal, Radio, SegmentedControl, Select, Stack, Textarea, useMantineColorScheme } from '@mantine/core';
+import { Accordion, Alert, Badge, Button, FileButton, Group, Modal, Radio, SegmentedControl, Select, Stack, Text, Textarea, useMantineColorScheme } from '@mantine/core';
 import { DeviceMobileIcon, DeviceTabletIcon, LaptopIcon, MonitorIcon, TelevisionIcon, ArrowLeftIcon, ArrowRightIcon, CheckCircleIcon, DownloadSimpleIcon, FloppyDiskIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
 import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { CHOICES, CONTEXTS, DEVICE_GROUP_FORMAT, ROLE, buildExport, contextLabel, importData, isObj, minSizeFor, resolveAt, sizeAt, type PropKey, type RoleOverrides, type Theme } from '../../core';
@@ -21,7 +21,7 @@ import { canvasVars } from '../canvas/canvasVars';
 import { GroupPreview } from './GroupPreview';
 import { buildDeviceGroupExport } from './deviceGroupExport';
 import { TransferScopeFields } from './TransferScopeFields';
-import { availableTransferScopes, chooseScope, importTransferScope, transferScopes, type TransferScope } from './transferScope';
+import { availableTransferScopes, importTransferScope, transferScopes, type TransferScope } from './transferScope';
 import { StepLabel } from './StepLabel';
 import { BreakpointChoice } from './BreakpointChoice';
 import { NumberStepper } from './NumberStepper';
@@ -219,42 +219,49 @@ export function Workflow({ onOpenEditor, entryQuery }: {onOpenEditor:()=>void;en
     setExportScope(undefined);
   };
   const exportBackup=()=>downloadText(`genux-karar-akisi-${stamp()}.json`,JSON.stringify({...buildExport(projectWorkflowDecisions(flow,decisions),'all'),workflow:{...flow,notes,completedGroups:done,totalGroups:FLOW_STEPS.length,order:'context > device family > width > group > role',profiles:flow.profiles ?? {},devices:WORKFLOW_DEVICES.map(({device,family})=>({id:device.id,family,widthPx:device.w,heightPx:device.h}))}}));
-  const [pendingImport,setPendingImport]=useState<{data:unknown;scope:TransferScope;scopes:TransferScope[];full:boolean;plain:boolean}>();
+  const [importScope,setImportScope]=useState<TransferScope>();
+  const [pendingImport,setPendingImport]=useState<{data:unknown;name:string;scopes:TransferScope[];full:boolean;plain:boolean}>();
   const [transferError,setTransferError]=useState('');
   const [importMode,setImportMode]=useState('preserve');
   const [readingImport,setReadingImport]=useState(false);
   const readingImportRef=useRef(false);
   const resetFileInput=useRef<() => void>(null);
   const [importSummary,setImportSummary]=useState('');
+  const importScopeAvailable=pendingImport?.scopes.some(scope=>scope.ctx===importScope?.ctx && scope.family===importScope?.family);
+  const closeImport=()=>{
+    setImportScope(undefined);
+    setPendingImport(undefined);
+    setTransferError('');
+  };
   const applyImport=(data:unknown,replace=false)=>{
     try{
       const current=latest.current;
-      const imported=prepareWorkflowImport(data,current.decisions,current.flow,current.notes,replace);
+      const imported=prepareWorkflowImport(data,current.decisions,current.flow,current.notes,replace,importScope?.ctx);
       setSaved('');
       useStudio.getState().replace(imported.decisions);setFlow(imported.flow);setNotes(imported.notes);
-      setPendingImport(undefined);setError(imported.report.adjusted.length ? `${imported.report.adjusted.length} kesin kural düzeltmesi uygulandı.`:'');setReadable(true);
+      closeImport();setError(imported.report.adjusted.length ? `${imported.report.adjusted.length} kesin kural düzeltmesi uygulandı.`:'');setReadable(true);
       setImportSummary(`JSON içe aktarıldı. ${Object.keys(imported.flow.reviews).length} onay kaydı ve ${Object.keys(imported.notes).length} not çalışma alanında.`);
     }catch(e){setTransferError(`İçe aktarılamadı: ${e instanceof Error ? e.message:String(e)}`);}
   };
   const applyScopedImport = () => {
-    if (!pendingImport || !readable) return;
+    if (!pendingImport || !importScope || !importScopeAvailable || !readable) return;
     try {
       const current=latest.current;
-      const result=importTransferScope(pendingImport.data,current.decisions,current.flow,current.notes,pendingImport.scope);
+      const result=importTransferScope(pendingImport.data,current.decisions,current.flow,current.notes,importScope);
       setSaved('');
       setFlow(result.flow);
       setNotes(result.notes);
-      setPendingImport(undefined);
+      closeImport();
       setReadable(true);
       setError('');
-      const {ctx,family}=pendingImport.scope;
+      const {ctx,family}=importScope;
       setImportSummary(`${contextLabel(ctx)} / ${FAMILY_LABEL[family]} kapsamına ${result.imported} karar aktarıldı.`);
     } catch (e) {
       setTransferError(`İçe aktarılamadı: ${e instanceof Error ? e.message:String(e)}`);
     }
   };
   const importFile=async(file:File|null)=>{
-    if(!file || readingImportRef.current)return;
+    if(!file || !importScope || readingImportRef.current)return;
     readingImportRef.current=true;
     setReadingImport(true);
     setPendingImport(undefined);
@@ -266,17 +273,12 @@ export function Workflow({ onOpenEditor, entryQuery }: {onOpenEditor:()=>void;en
       const groupReport=isObj(data) && data.format===DEVICE_GROUP_FORMAT;
       const full=isObj(data) && !groupReport && Object.hasOwn(data,'workflow');
       const plain=isObj(data) && !groupReport && !full;
-      if (plain) {
-        const current=latest.current;
-        importData(data,current.decisions,workflowLocation(current.flow).ctx);
-      }
-      const currentScope={ctx:step.ctx,family:step.family};
-      const scopes=availableTransferScopes(data,currentScope);
-      const scope=chooseScope(scopes,currentScope);
-      if (!scope) throw new Error('Dosyada seçilebilecek ürün türü ve cihaz grubu yok.');
+      if (plain) importData(data,latest.current.decisions,importScope.ctx);
+      const scopes=availableTransferScopes(data,importScope);
+      if (!scopes.length) throw new Error('Dosyada seçilebilecek ürün türü ve cihaz grubu yok.');
       setImportMode('preserve');
-      setPendingImport({data,scope,scopes,full,plain});
-    }catch(e){setError(`İçe aktarılamadı: ${e instanceof Error ? e.message:String(e)}`);}
+      setPendingImport({data,name:file.name,scopes,full,plain});
+    }catch(e){setTransferError(`İçe aktarılamadı: ${e instanceof Error ? e.message:String(e)}`);}
     finally{
       readingImportRef.current=false;
       setReadingImport(false);
@@ -295,7 +297,7 @@ export function Workflow({ onOpenEditor, entryQuery }: {onOpenEditor:()=>void;en
   const roleNavigator = (<div className={classes.roleStep}><StepLabel number={5}>Element</StepLabel><nav className={classes.roles} aria-label="Bu kümedeki elementler">{step.roles.map((role)=><button key={role} aria-label={ROLE[role].label} title={`${ROLE[role].label} · ${statusLabel(role)}`} aria-current={id===role?'true':undefined} onClick={()=>setFlow((f)=>({...f,role,cursor:step.key}))}>{isReviewed(flow,decisions,step,role) && <CheckCircleIcon size={16}/>} {ROLE[role].label}</button>)}</nav></div>);
   if(!loaded)return <div className={classes.root}><p className={classes.main} role="status">Karar kayıtları yükleniyor…</p></div>;
   return <div className={classes.root} inert={handoffPending} aria-busy={handoffPending}>
-    <header className={classes.header}><div><span className={classes.brand}>GenUX</span><span className={classes.subtitle}>Karar akışı</span></div><div className={classes.headerProduct}><StepLabel number={1}>Ürün türü</StepLabel><Select aria-label="Ürün türü" value={step.ctx} allowDeselect={false} data={CONTEXTS.map(c=>({value:c.id,label:c.label}))} onChange={value=>{if(value)navigate(FLOW_STEPS.findIndex(item=>item.ctx===value));}}/></div><Radio.Group className={classes.devicePicker} classNames={{label:"gx-sr-only"}} label="Cihaz grubu" name="device-family" value={step.family} onChange={(v)=>navigate(FLOW_STEPS.findIndex((s)=>s.ctx===step.ctx && s.family===v))}><StepLabel number={2}>Cihaz grubu</StepLabel><div className={classes.deviceOptions}>{FAMILIES.map((f)=>{const Icon=FAMILY_ICONS[f];return <Radio.Card key={f} value={f} aria-label={FAMILY_LABEL[f]} tabIndex={step.family===f?0:-1} className={classes.deviceOption}><Icon size={32} weight={step.family===f?'fill':'regular'} aria-hidden="true"/><span>{FAMILY_LABEL[f]}</span></Radio.Card>;})}</div></Radio.Group><Group gap="xs" className={classes.headerActions}><span className={classes.saved} role="status">{!readable ? 'Kayıt engellendi' : !storageWritable ? 'Kayıt hatası' : saved ? `Kaydedildi ${saved}`:'Kaydediliyor'}</span><Button variant="subtle" color="gray" onClick={toggleColorScheme} aria-label="Uygulama temasını değiştir">{colorScheme==='dark'?<SunIcon size={20}/>:<MoonIcon size={20}/>}</Button><FileButton accept="application/json,.json" onChange={importFile} resetRef={resetFileInput}>{(props)=><Button {...props} variant="default" loading={readingImport}>JSON içe aktar</Button>}</FileButton><Button variant="subtle" color="gray" onClick={openEditor}>Serbest editör</Button><Button variant="default" onClick={persist} leftSection={<FloppyDiskIcon size={18}/>}>Kaydet</Button><Button onClick={()=>setExportScope({ctx:step.ctx,family:step.family})} leftSection={<DownloadSimpleIcon size={18}/>}>JSON indir</Button><Button variant="default" onClick={exportBackup}>Tam yedek indir</Button></Group></header>
+    <header className={classes.header}><div><span className={classes.brand}>GenUX</span><span className={classes.subtitle}>Karar akışı</span></div><div className={classes.headerProduct}><StepLabel number={1}>Ürün türü</StepLabel><Select aria-label="Ürün türü" value={step.ctx} allowDeselect={false} data={CONTEXTS.map(c=>({value:c.id,label:c.label}))} onChange={value=>{if(value)navigate(FLOW_STEPS.findIndex(item=>item.ctx===value));}}/></div><Radio.Group className={classes.devicePicker} classNames={{label:"gx-sr-only"}} label="Cihaz grubu" name="device-family" value={step.family} onChange={(v)=>navigate(FLOW_STEPS.findIndex((s)=>s.ctx===step.ctx && s.family===v))}><StepLabel number={2}>Cihaz grubu</StepLabel><div className={classes.deviceOptions}>{FAMILIES.map((f)=>{const Icon=FAMILY_ICONS[f];return <Radio.Card key={f} value={f} aria-label={FAMILY_LABEL[f]} tabIndex={step.family===f?0:-1} className={classes.deviceOption}><Icon size={32} weight={step.family===f?'fill':'regular'} aria-hidden="true"/><span>{FAMILY_LABEL[f]}</span></Radio.Card>;})}</div></Radio.Group><Group gap="xs" className={classes.headerActions}><span className={classes.saved} role="status">{!readable ? 'Kayıt engellendi' : !storageWritable ? 'Kayıt hatası' : saved ? `Kaydedildi ${saved}`:'Kaydediliyor'}</span><Button variant="subtle" color="gray" onClick={toggleColorScheme} aria-label="Uygulama temasını değiştir">{colorScheme==='dark'?<SunIcon size={20}/>:<MoonIcon size={20}/>}</Button><Button variant="default" onClick={()=>setImportScope({ctx:step.ctx,family:step.family})}>JSON içe aktar</Button><Button variant="subtle" color="gray" onClick={openEditor}>Serbest editör</Button><Button variant="default" onClick={persist} leftSection={<FloppyDiskIcon size={18}/>}>Kaydet</Button><Button onClick={()=>setExportScope({ctx:step.ctx,family:step.family})} leftSection={<DownloadSimpleIcon size={18}/>}>JSON indir</Button><Button variant="default" onClick={exportBackup}>Tam yedek indir</Button></Group></header>
     <Modal opened={!!exportScope} onClose={()=>setExportScope(undefined)} title="JSON indir" centered>
       {exportScope && <Stack>
         <TransferScopeFields scope={exportScope} scopes={transferScopes} onChange={setExportScope}/>
@@ -305,22 +307,30 @@ export function Workflow({ onOpenEditor, entryQuery }: {onOpenEditor:()=>void;en
         </Group>
       </Stack>}
     </Modal>
-    <Modal opened={!!pendingImport} onClose={()=>setPendingImport(undefined)} title="JSON içe aktar" centered>
-      {pendingImport && <Stack>
-        <TransferScopeFields scope={pendingImport.scope} scopes={pendingImport.scopes} onChange={scope=>{
-          setPendingImport({...pendingImport,scope});
-          setTransferError('');
-        }}/>
-        <p>Dosyadaki tipografi kararları ve notlar seçilen kapsama aktarılır. Bu kapsamdaki mevcut değerler güncellenir.</p>
-        {pendingImport.full && <p>Onay geçmişini de yüklemek için tam yedeği geri yükle.</p>}
+    <Modal opened={!!importScope} onClose={()=>{if(!readingImportRef.current)closeImport();}} title="JSON içe aktar"
+      closeOnEscape={!readingImport} closeOnClickOutside={!readingImport} withCloseButton={!readingImport} centered>
+      {importScope && <Stack>
+        <TransferScopeFields scope={importScope}
+          scopes={pendingImport ? (importScopeAvailable ? pendingImport.scopes : [...pendingImport.scopes, importScope]) : transferScopes}
+          onChange={scope=>{setImportScope(scope);setTransferError('');}}
+        />
+        <Group>
+          <FileButton accept="application/json,.json" onChange={importFile} resetRef={resetFileInput}>
+            {props=><Button {...props} variant="default" loading={readingImport}>{pendingImport ? 'Dosyayı değiştir' : 'JSON dosyası seç'}</Button>}
+          </FileButton>
+          {pendingImport && <Text size="sm" style={{overflowWrap:'anywhere'}}>{pendingImport.name}</Text>}
+          {readingImport && <Text size="sm" role="status">JSON dosyası okunuyor…</Text>}
+        </Group>
+        {pendingImport && !importScopeAvailable && <Alert color="orange">Dosyada bu seçim yok. Ürün türünü, cihaz grubunu veya dosyayı değiştir.</Alert>}
+        {pendingImport && importScopeAvailable && <Text size="sm">Seçilen kapsamdaki mevcut tipografi kararları ve notlar güncellenir.</Text>}
         {!readable && <Alert color="orange">Kapsam seçerek aktarmak için mevcut çalışma kaydı okunabilmeli.</Alert>}
         {transferError && <Alert color="orange">{transferError}</Alert>}
         <Group justify="flex-end">
-          <Button variant="default" onClick={()=>setPendingImport(undefined)}>İçe aktarmayı iptal et</Button>
-          <Button onClick={applyScopedImport} disabled={!readable}>Seçimi içe aktar</Button>
+          <Button variant="default" onClick={closeImport} disabled={readingImport}>İçe aktarmayı iptal et</Button>
+          <Button onClick={applyScopedImport} disabled={readingImport || !importScopeAvailable || !readable}>Seçimi içe aktar</Button>
         </Group>
-        {pendingImport.full && <Button variant="default" onClick={()=>applyImport(pendingImport.data)}>Tam yedeği geri yükle</Button>}
-        {pendingImport.plain && <>
+        {pendingImport?.full && <Button variant="default" onClick={()=>applyImport(pendingImport.data)}>Tam yedeği geri yükle</Button>}
+        {pendingImport?.plain && <>
           <Radio.Group label="Tüm JSON kararlarını uygularken iş akışı" value={importMode} onChange={setImportMode}>
             <Stack gap="xs" mt="xs">
               <Radio value="preserve" label="Akışı, onayları ve notları koru"/>
@@ -336,7 +346,6 @@ export function Workflow({ onOpenEditor, entryQuery }: {onOpenEditor:()=>void;en
 
       </section><div className={classes.journeyDivider} role="separator"/><section className={classes.journeySecondary} aria-label="Metin kümeleri"><StepLabel number={4}>Metin kümesi</StepLabel><nav aria-label="Metin kümeleri">{FLOW_STEPS.filter((s)=>s.ctx===step.ctx && s.device.id===step.device.id).map((item,i)=><button type="button" key={item.group} className={classes.context} aria-current={item.group===step.group?'step':undefined} onClick={()=>navigate(FLOW_STEPS.findIndex((s)=>s.key===item.key))}><span>{String(i+1).padStart(2,'0')}</span><span>{item.label}</span></button>)}</nav></section></aside>
       <main className={classes.main}>
-        {readingImport && <Alert color="blue" role="status">JSON dosyası okunuyor…</Alert>}
         {importSummary && saved && storageWritable && <Alert color="green" role="status" withCloseButton onClose={()=>setImportSummary('')} closeButtonLabel="İçe aktarma sonucunu kapat">{importSummary}</Alert>}
 
 
