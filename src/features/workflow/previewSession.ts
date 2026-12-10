@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Decisions, Theme } from '../../core';
 import type { Orientation } from './orientation';
 
@@ -15,25 +15,48 @@ export interface PreviewSnapshot {
 }
 
 const snapshotKey = 'genux-preview-snapshot';
+const publisherKey = 'genux-preview-publisher';
 
-export function usePreviewTabs(snapshot: PreviewSnapshot) {
+function readPublisherChannel() {
+  try {
+    return sessionStorage.getItem(publisherKey);
+  } catch {
+    return null;
+  }
+}
+
+export function usePreviewTabs(snapshot: PreviewSnapshot, ready: boolean) {
+  const [channelName, setChannelName] = useState(readPublisherChannel);
   const channel = useRef<BroadcastChannel>(null);
-  const tabs = useRef<Window[]>([]);
+  const viewers = useRef(new Set<string>());
   const latest = useRef(snapshot);
   latest.current = snapshot;
 
   useEffect(() => {
-    tabs.current = tabs.current.filter(tab => !tab.closed);
-    if (!tabs.current.length) {
-      channel.current?.close();
+    if (!channelName || !ready) return;
+    const connection = new BroadcastChannel(channelName);
+    channel.current = connection;
+    connection.onmessage = ({data}) => {
+      if (typeof data?.viewer !== 'string') return;
+      if (data.type === 'subscribe') {
+        viewers.current.add(data.viewer);
+        connection.postMessage(latest.current);
+      } else if (data.type === 'unsubscribe') {
+        viewers.current.delete(data.viewer);
+      }
+    };
+    // A new editor document must reconnect previews that are already open.
+    connection.postMessage('publisher-ready');
+    return () => {
+      connection.close();
       channel.current = null;
-    }
-    channel.current?.postMessage(snapshot);
+      viewers.current.clear();
+    };
+  }, [channelName, ready]);
+
+  useEffect(() => {
+    if (viewers.current.size) channel.current?.postMessage(snapshot);
   }, [snapshot]);
-  useEffect(() => () => {
-    channel.current?.close();
-    channel.current = null;
-  }, []);
 
   return (panel: PreviewPanel) => {
     const tab = window.open('about:blank', '_blank');
@@ -41,17 +64,13 @@ export function usePreviewTabs(snapshot: PreviewSnapshot) {
     try {
       const url = new URL(import.meta.env.BASE_URL, window.location.origin);
       url.searchParams.set('preview', panel);
-      if (!channel.current) {
-        const connection = new BroadcastChannel(`genux-preview-${crypto.randomUUID()}`);
-        connection.onmessage = event => {
-          if (event.data === 'request') connection.postMessage(latest.current);
-        };
-        channel.current = connection;
-      }
-      tab.sessionStorage.setItem(snapshotKey, JSON.stringify({snapshot, channel:channel.current.name}));
+      const name = channelName ?? `genux-preview-${crypto.randomUUID()}`;
+      tab.sessionStorage.removeItem(publisherKey);
+      tab.sessionStorage.setItem(snapshotKey, JSON.stringify({snapshot, channel:name}));
+      sessionStorage.setItem(publisherKey, name);
+      setChannelName(name);
       tab.opener = null;
       tab.location.replace(url);
-      tabs.current.push(tab);
       return true;
     } catch {
       tab.close();

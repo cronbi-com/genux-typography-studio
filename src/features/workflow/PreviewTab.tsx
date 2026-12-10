@@ -14,11 +14,22 @@ export function PreviewTab({panel}: {panel: PreviewPanel}) {
   useEffect(() => {
     if (!initial?.channel) return;
     const channel = new BroadcastChannel(initial.channel);
-    channel.onmessage = event => {
-      if (event.data && typeof event.data === 'object') setSnapshot(event.data);
+    const viewer = crypto.randomUUID();
+    const subscribe = () => channel.postMessage({type:'subscribe', viewer});
+    const unsubscribe = () => channel.postMessage({type:'unsubscribe', viewer});
+    channel.onmessage = ({data}) => {
+      if (data === 'publisher-ready') subscribe();
+      else if (data?.stepKey) setSnapshot(data);
     };
-    channel.postMessage('request');
-    return () => channel.close();
+    window.addEventListener('pageshow', subscribe);
+    window.addEventListener('pagehide', unsubscribe);
+    subscribe();
+    return () => {
+      window.removeEventListener('pageshow', subscribe);
+      window.removeEventListener('pagehide', unsubscribe);
+      unsubscribe();
+      channel.close();
+    };
   }, [initial]);
   const [localPlacement, setLocalPlacement] = useState<string>();
   const [mode, setMode] = useState<string>();

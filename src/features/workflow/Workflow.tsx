@@ -121,7 +121,7 @@ export function Workflow({ onOpenEditor, entryQuery }: {onOpenEditor:()=>void;en
   const previewSnapshot=useMemo(()=>({
     decisions:effective, stepKey:step.key, role:id, scheme, orientation, placement, mode:screenMode,
   }),[effective,step.key,id,scheme,orientation,placement,screenMode]);
-  const openPreview=usePreviewTabs(previewSnapshot);
+  const openPreview=usePreviewTabs(previewSnapshot,loaded);
   const showPreview=(panel:PreviewPanel)=>setPreviewError(!openPreview(panel));
   const viewport=orientedViewport(step.device,orientation);
   const {colorScheme,toggleColorScheme}=useMantineColorScheme();

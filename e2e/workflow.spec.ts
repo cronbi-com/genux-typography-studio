@@ -714,6 +714,41 @@ test('both preview tabs show the current decisions and update without editing th
   await expect(roleTab.getByText('HTML / Bilgisayar / 1920 × 1080 px')).toBeVisible();
 });
 
+test('open preview tabs follow element and text-group changes after reloading the editor',async({page, context})=>{
+  await page.goto('/?ctx=html&device=l960&role=h1');
+  const openPreview=async (section:string)=>{
+    const opened=context.waitForEvent('page');
+    await page.getByRole('region',{name:section,exact:true}).getByRole('button',{name:'Yeni sekmede aç',exact:true}).click();
+    return opened;
+  };
+  const roleTab=await openPreview('Ekran 1 · Seçili element');
+  const groupTab=await openPreview('Ekran 2 · Kümenin tamamı');
+  await expect(roleTab.locator('[data-example-role=h1]')).toBeVisible();
+  const group=groupTab.getByTestId('group-surface');
+  await expect(group.locator('[data-group-role]')).toHaveCount(6);
+
+  await page.reload();
+  const elements=page.getByRole('navigation',{name:'Bu kümedeki elementler',exact:true});
+  for(const role of ['H2','H3','H4','H5','H6']){
+    await elements.getByRole('button',{name:role,exact:true}).click();
+    await expect(roleTab.getByRole('heading',{name:role,exact:true})).toBeVisible();
+    await expect(group.locator('[data-preview-selected] [data-group-role]')).toHaveAttribute('data-group-role',role.toLowerCase());
+  }
+  await page.getByLabel('Yazı boyutu',{exact:true}).fill('23');
+  await expect(roleTab.locator('[data-example-role=h6]')).toHaveCSS('font-size','23px');
+  await expect(group.locator('[data-group-role=h6]')).toHaveCSS('font-size','23px');
+
+  const groups=page.getByRole('navigation',{name:'Metin kümeleri',exact:true});
+  await groups.getByRole('button',{name:/Body/}).click();
+  await expect(groupTab.getByRole('heading',{name:'Body',exact:true})).toBeVisible();
+  await expect(roleTab.locator('[data-example-role=h6]')).toHaveCount(0);
+  await groups.getByRole('button',{name:/Interface/}).click();
+  await expect(groupTab.getByRole('heading',{name:'Interface',exact:true})).toBeVisible();
+  const selectedRole=await group.locator('[data-preview-selected] [data-group-role]').getAttribute('data-group-role');
+  expect(selectedRole).toBeTruthy();
+  await expect(roleTab.locator(`[data-example-role="${selectedRole}"]`)).toBeVisible();
+});
+
 for(const [family,width,height] of [['Mobil',320,480],['Tablet',768,1024]] as const){
   test(`${family} orientation changes both viewports while retaining the role and original decision profile`,async({page})=>{
     await page.setViewportSize({width:1920,height:1100});await page.goto('/');
