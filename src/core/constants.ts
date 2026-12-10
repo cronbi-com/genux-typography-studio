@@ -33,6 +33,7 @@ export function decisionAt(id: string, w: number): number | null {
 export const DEFAULT_RATIO = 1.125;
 
 export const FORMAT = 'genux-typography-decisions';
+export const DEVICE_GROUP_FORMAT = 'genux-typography-device-group';
 export const STORAGE_KEY = 'genux-type-lab-v2';
 export const SIZE_MAX = 120;
 export const MAX_MAX = 160;

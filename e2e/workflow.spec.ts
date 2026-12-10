@@ -14,7 +14,7 @@ test('collects a decision, resumes immediately after editor switch, and round-tr
   await page.reload();
   await expect(page.locator('[data-example-role="h1"]')).toBeVisible();
   const download=page.waitForEvent('download');
-  await page.getByRole('button',{name:'JSON indir',exact:true}).click();
+  await page.getByRole('button',{name:'Tam yedek indir',exact:true}).click();
   const stream=await(await download).createReadStream();let content='';for await(const chunk of stream!)content+=chunk.toString();
   const data=JSON.parse(content);
   expect(data.workflow.reviews['html:mobile:320:h1'].values.size).toBe(34);
@@ -24,6 +24,42 @@ test('collects a decision, resumes immediately after editor switch, and round-tr
   await page.getByLabel('Yazı boyutu',{exact:true}).fill('39');
   await page.locator('input[type=file]').first().setInputFiles({name:'decisions.json',mimeType:'application/json',buffer:Buffer.from(content)});
   await expect(page.getByLabel('Yazı boyutu',{exact:true})).toHaveValue('34 px');
+});
+
+test('downloads only the selected device group, including all of its breakpoints', async ({page}) => {
+  await page.goto('/');
+  const note = page.getByLabel('Karar notu', {exact:true});
+  await note.fill('Yalnız mobil notu');
+  await page.getByRole('radio', {name:'Laptop', exact:true}).click();
+  await page.getByRole('radio', {name:'1680 px', exact:true}).click();
+  await page.getByLabel('Yazı boyutu', {exact:true}).fill('45');
+  await note.fill('Laptop 1680 kararı');
+
+  const downloadGroup = async () => {
+    const pending = page.waitForEvent('download');
+    await page.getByRole('button', {name:'JSON indir', exact:true}).click();
+    const file = await pending;
+    const stream = await file.createReadStream();
+    let content = '';
+    for await (const chunk of stream!) content += chunk.toString();
+    return {name:file.suggestedFilename(), data:JSON.parse(content), content};
+  };
+  const laptop = await downloadGroup();
+  expect(laptop.name).toMatch(/^genux-karar-akisi-laptop-.*\.json$/);
+  expect(laptop.data.family).toBe('laptop');
+  expect(Object.keys(laptop.data.contexts)).toEqual(['html','admin','marketing','ecommerce','bi','ai']);
+  for (const context of Object.values(laptop.data.contexts) as {devices: {widthPx:number}[]}[]) {
+    expect(context.devices.map(device => device.widthPx)).toEqual([960,1024,1280,1366,1440,1536,1680]);
+  }
+  const widest = laptop.data.contexts.html.devices.find((device: {widthPx:number}) => device.widthPx === 1680);
+  expect(widest.roles.h1).toMatchObject({fontSizePx:45, note:'Laptop 1680 kararı', status:'manual'});
+  expect(laptop.content).not.toContain('Yalnız mobil notu');
+
+  await page.getByRole('radio', {name:'Televizyon', exact:true}).click();
+  const tv = await downloadGroup();
+  expect(tv.data.family).toBe('tv');
+  expect(tv.data.contexts.html.devices.map((device: {id:string}) => device.id)).toEqual(['tv1280','tv1920','tv2560','tv3440','tv3840']);
+  expect(tv.content).not.toContain('Laptop 1680 kararı');
 });
 
 test('has mobile navigation, all device subwidths, loaded Ant Design examples and visible keyboard focus',async({page})=>{
@@ -607,7 +643,7 @@ for(const [family,width,height] of [['Mobil',320,480],['Tablet',768,1024]] as co
     await page.getByLabel('Yazı boyutu',{exact:true}).fill('29');
     await page.getByLabel('Karar notu',{exact:true}).fill('Yön değişiminde aynı karar');
     const exportSnapshot=async()=>{
-      const pending=page.waitForEvent('download');await page.getByRole('button',{name:'JSON indir',exact:true}).click();
+      const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Tam yedek indir',exact:true}).click();
       const stream=await(await pending).createReadStream();let content='';for await(const chunk of stream!)content+=chunk.toString();
       return JSON.parse(content);
     };

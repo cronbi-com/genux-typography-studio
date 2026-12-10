@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 
 async function exported(page:import('@playwright/test').Page){
- const pending=page.waitForEvent('download');await page.getByRole('button',{name:'JSON indir',exact:true}).click();
+ const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Tam yedek indir',exact:true}).click();
  const stream=await(await pending).createReadStream();let text='';for await(const chunk of stream!)text+=chunk.toString();return JSON.parse(text);
 }
 test('human mobile choice creates separate motor decisions and source changes refresh them without visiting',async({page})=>{

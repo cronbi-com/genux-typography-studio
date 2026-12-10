@@ -1,4 +1,4 @@
-import { BASE_BP, BASE_CTX, BREAKPOINTS, CONTEXT_IDS, CONTEXTS, DECISIONS, DECISION_GROWTH, LONG_READING_CONDITION, SCALE_CAP, decisionAt, TIERS, FONT_STACK, FORMAT, HARD, TIER_IDS, contextLabel, contextName, deviceAtBreakpoint } from './constants';
+import { BASE_BP, BASE_CTX, BREAKPOINTS, CONTEXT_IDS, CONTEXTS, DECISIONS, DECISION_GROWTH, LONG_READING_CONDITION, SCALE_CAP, decisionAt, TIERS, FONT_STACK, FORMAT, DEVICE_GROUP_FORMAT, HARD, TIER_IDS, contextLabel, contextName, deviceAtBreakpoint } from './constants';
 import { computeChecks, type CheckEnv } from './checks';
 import { normalizeGray } from './color';
 import { enforceRole, enforceSettings } from './enforce';
@@ -198,6 +198,9 @@ function importContext(dec: Decisions, ctx: ContextId, src: Record<string, unkno
  *  `current` yalnız sürüm 1 dosyasında diğer bağlamları korumak için kullanılır. */
 export function importData(data: unknown, current: Decisions, activeCtx: ContextId) {
   if (!isObj(data)) throw new Error('JSON nesnesi bekleniyordu.');
+  if (data.format === DEVICE_GROUP_FORMAT) {
+    throw new Error('Bu dosya bir cihaz grubu çıktısıdır. Karar akışını geri yüklemek için “Tam yedek indir” ile oluşturulan dosyayı kullanın.');
+  }
   if (data.format !== undefined && data.format !== FORMAT) throw new Error(`Bilinmeyen biçim: ${String(data.format)}.`);
   const report: ImportReport = { adjusted: [], rejected: [], recognised: 0, notes: [] };
   let dec = defaultDecisions();
