@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { writeFile } from 'node:fs/promises';
 import { applyOverrideAt, buildExport, defaultDecisions } from '../src/core';
 
 async function storedFlow(page:Page) {
@@ -45,6 +46,24 @@ test('plain v2 import waits for a choice and preserves notes by default; replace
   await page.getByRole('radio',{name:'Akışı yeni başlangıçla değiştir',exact:true}).check();
   await page.getByRole('button',{name:'JSON kararlarını uygula',exact:true}).click();
   await expect(note).toHaveValue('');
+});
+
+test('restores a full workflow JSON backup larger than 64 MiB', async ({page}, testInfo) => {
+  const key = 'html:laptop:1680:pre';
+  const note = 'Büyük yedekten geri yüklenen not';
+  const file = testInfo.outputPath('large-workflow.json');
+  const backup = {
+    ...plainV2(),
+    workflow: {version:1, cursor:'html:laptop:1680:technical', role:'pre', reviews:{}, notes:{[key]:note}},
+  };
+  await writeFile(file, JSON.stringify(backup) + ' '.repeat(65 * 1024 * 1024));
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles(file);
+  await expect(page.getByRole('status').filter({hasText:'JSON içe aktarıldı.'})).toContainText('1 not');
+  await expect(page.getByLabel('Karar notu', {exact:true})).toHaveValue(note);
+  await expect.poll(async () => (await storedFlow(page))?.notes?.[key]).toBe(note);
+  await page.reload();
+  await expect(page.getByLabel('Karar notu', {exact:true})).toHaveValue(note);
 });
 
 test('pagehide flushes a pending note before the 300ms debounce',async({page})=>{
